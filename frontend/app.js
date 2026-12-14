@@ -19,7 +19,7 @@ async function refreshDrafts(){try{const db=draftDb||await openDraftDb();draftDb
 videoInput.addEventListener('change',e=>{const file=e.target.files?.[0];if(!file)return;if(!file.type.startsWith('video/')){notify('File tidak valid','Pilih file video.');videoInput.value='';return;}if(file.size>500*1024*1024){notify('Video terlalu besar','Untuk draf lokal di HP, pilih video maksimal 500 MB.');videoInput.value='';return;}selectedVideo=file;if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=URL.createObjectURL(file);draftVideo.src=previewUrl;draftCaption.value='';draftMeta.textContent=file.name+' · '+(file.size/1024/1024).toFixed(1)+' MB';draftPanel.hidden=false;draftPanel.scrollIntoView({behavior:'smooth',block:'start'});refreshDrafts();});
 draftPanel.querySelector('#cancelDraftBtn').addEventListener('click',()=>{selectedVideo=null;draftPanel.hidden=true;videoInput.value='';draftVideo.pause();draftVideo.removeAttribute('src');draftVideo.load();if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=null;});
 draftPanel.querySelector('#saveDraftBtn').addEventListener('click',async()=>{if(!selectedVideo)return;const button=draftPanel.querySelector('#saveDraftBtn');button.disabled=true;button.textContent='Menyimpan...';try{await withDraftStore('readwrite',s=>s.put({id:crypto.randomUUID(),name:selectedVideo.name,type:selectedVideo.type,size:selectedVideo.size,caption:draftCaption.value.trim(),createdAt:Date.now(),blob:selectedVideo}));notify('Draf tersimpan','Video tersimpan di browser HP ini. Video belum dipublikasikan.');selectedVideo=null;videoInput.value='';await refreshDrafts();}catch(err){notify('Gagal menyimpan','Penyimpanan perangkat tidak mencukupi atau tidak tersedia.');}finally{button.disabled=false;button.textContent='Simpan draf di HP';}});
-refreshDrafts();['inboxBtn'].forEach(id=>document.getElementById(id).addEventListener('click',()=>notify('Segera hadir','Bagian ini masuk tahap pengembangan berikutnya.')));
+refreshDrafts();
 
 const authDialog=document.getElementById('authDialog');
 const authForm=document.getElementById('authForm');
@@ -170,6 +170,9 @@ async function showProfile(username){
   document.getElementById('profileJoined').textContent='Bergabung '+new Date(viewedProfile.createdAt+'Z').toLocaleDateString('id-ID',{month:'long',year:'numeric'});
   profileFollow.hidden=viewedProfile.isOwnProfile;
   profileFollow.textContent=viewedProfile.isFollowing?'Mengikuti':'Ikuti';
+  profileEditForm.hidden=!viewedProfile.isOwnProfile;
+  document.getElementById('editDisplayName').value=viewedProfile.displayName||'';
+  document.getElementById('editBio').value=viewedProfile.bio||'';
   message.textContent='Profil akun SafaSocial.';
  }catch(error){message.textContent=error.message||'Terjadi kesalahan.';profileFollow.hidden=true;}
 }
@@ -186,4 +189,43 @@ profileFollow.addEventListener('click',async()=>{
   profileFollow.textContent=data.following?'Mengikuti':'Ikuti';
  }catch(error){notify('Tidak berhasil',error.message||'Coba lagi.');}
  finally{profileFollow.disabled=false;}
+});
+
+const notificationsDialog=document.getElementById('notificationsDialog');
+const notificationList=document.getElementById('notificationList');
+document.getElementById('inboxBtn').addEventListener('click',async()=>{
+ if(!currentUser){setAuthMode('login');authDialog.showModal();return;}
+ notificationsDialog.showModal();notificationList.textContent='Memuat aktivitas...';
+ try{
+  const response=await fetch(API_BASE+'/api/notifications');
+  const data=await readApiResponse(response);
+  if(!response.ok||!data.ok)throw new Error(data.error||'Aktivitas gagal dimuat.');
+  notificationList.replaceChildren();
+  if(!data.items.length){notificationList.textContent='Belum ada aktivitas. Notifikasi akan muncul saat seseorang menyukai video, berkomentar, atau mengikuti akunmu.';return;}
+  data.items.forEach(item=>{
+   const row=document.createElement('div');row.className='notification-item';
+   const actor=document.createElement('strong');actor.textContent=item.displayName+' (@'+item.username+')';
+   const message=document.createElement('p');message.textContent=item.message;
+   const date=document.createElement('small');date.textContent=new Date(item.createdAt+'Z').toLocaleString('id-ID');
+   row.append(actor,message,date);notificationList.append(row);
+  });
+ }catch(error){notificationList.textContent=error.message||'Aktivitas gagal dimuat.';}
+});
+document.getElementById('closeNotifications').addEventListener('click',()=>notificationsDialog.close());
+const profileEditForm=document.getElementById('profileEditForm');
+profileEditForm.addEventListener('submit',async event=>{
+ event.preventDefault();if(!viewedProfile||!viewedProfile.isOwnProfile)return;
+ const button=profileEditForm.querySelector('button');button.disabled=true;button.textContent='Menyimpan...';
+ const displayName=document.getElementById('editDisplayName').value.trim();
+ const bio=document.getElementById('editBio').value.trim();
+ try{
+  const response=await fetch(API_BASE+'/api/me/profile',{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({displayName,bio})});
+  const data=await readApiResponse(response);if(!response.ok||!data.ok)throw new Error(data.error||'Profil gagal diperbarui.');
+  currentUser=data.user;viewedProfile.displayName=displayName;viewedProfile.bio=bio;
+  document.getElementById('profileName').textContent=displayName;
+  document.getElementById('profileBio').textContent=bio||'Belum ada bio.';
+  document.getElementById('profileAvatar').textContent=(displayName||'S').slice(0,1).toUpperCase();
+  document.getElementById('profileMessage').textContent='Profil berhasil diperbarui.';updateAccount();
+ }catch(error){notify('Gagal menyimpan',error.message||'Coba lagi.');}
+ finally{button.disabled=false;button.textContent='Simpan perubahan';}
 });
