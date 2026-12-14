@@ -173,5 +173,39 @@ export default {async fetch(request,env){
   }
   return json({ok:true,items:result.results||[],count:(result.results||[]).length});
  }catch{return json({ok:false,error:"Feed gagal dibaca dari database."},500);}}
+
+ const conversationsRoute=url.pathname.match(/^\/api\/messages\/conversations(?:\/([a-f0-9-]+)\/messages)?$/i);
+ if(conversationsRoute&&request.method==="GET"&&!conversationsRoute[1]){
+  const user=await currentUser(request,env);if(!user)return json({ok:false,error:"Masuk untuk melihat pesan."},401);
+  const rows=await env.DB.prepare("SELECT c.id,c.updated_at AS updatedAt,CASE WHEN c.user_a=? THEN b.id ELSE a.id END AS otherUserId,CASE WHEN c.user_a=? THEN b.username ELSE a.username END AS username,CASE WHEN c.user_a=? THEN b.display_name ELSE a.display_name END AS displayName,CASE WHEN c.user_a=? THEN b.avatar_key ELSE a.avatar_key END AS avatarKey,(SELECT body FROM messages m WHERE m.conversation_id=c.id ORDER BY m.created_at DESC LIMIT 1) AS lastMessage,(SELECT created_at FROM messages m WHERE m.conversation_id=c.id ORDER BY m.created_at DESC LIMIT 1) AS lastMessageAt,(SELECT COUNT(*) FROM messages m WHERE m.conversation_id=c.id AND m.sender_id<>? AND m.read_at IS NULL) AS unreadCount FROM conversations c JOIN users a ON a.id=c.user_a JOIN users b ON b.id=c.user_b WHERE c.user_a=? OR c.user_b=? ORDER BY c.updated_at DESC LIMIT 100").bind(user.id,user.id,user.id,user.id,user.id,user.id,user.id).all();
+  return json({ok:true,items:rows.results||[]});
+ }
+ if(conversationsRoute&&request.method==="POST"&&!conversationsRoute[1]){
+  const user=await currentUser(request,env);if(!user)return json({ok:false,error:"Masuk untuk mengirim pesan."},401);
+  let body;try{body=await request.json();}catch{return json({ok:false,error:"Format pesan tidak valid."},400);}
+  const username=String(body.username||"").trim().toLowerCase();const message=String(body.body||"").trim();
+  if(!/^[a-z0-9_]{3,20}$/.test(username))return json({ok:false,error:"Masukkan username penerima yang valid."},400);
+  if(!message||message.length>2000)return json({ok:false,error:"Pesan harus 1–2000 karakter."},400);
+  const target=await env.DB.prepare("SELECT id,username,is_private FROM users WHERE username=?").bind(username).first();
+  if(!target)return json({ok:false,error:"Pengguna tidak ditemukan."},404);
+  if(target.id===user.id)return json({ok:false,error:"Kamu tidak bisa mengirim pesan ke akun sendiri."},400);
+  if(target.is_private){const follows=await env.DB.prepare("SELECT 1 FROM follows WHERE follower_id=? AND followed_id=?").bind(user.id,target.id).first();if(!follows)return json({ok:false,error:"Akun ini privat. Kamu harus menjadi pengikut yang diterima untuk mengirim pesan."},403);}
+  const userA=user.id<target.id?user.id:target.id;const userB=user.id<target.id?target.id:user.id;
+  await env.DB.prepare("INSERT OR IGNORE INTO conversations (id,user_a,user_b) VALUES (?,?,?)").bind(crypto.randomUUID(),userA,userB).run();
+  const conversation=await env.DB.prepare("SELECT id FROM conversations WHERE user_a=? AND user_b=?").bind(userA,userB).first();
+  const messageId=crypto.randomUUID();
+  await env.DB.prepare("INSERT INTO messages (id,conversation_id,sender_id,body) VALUES (?,?,?,?)").bind(messageId,conversation.id,user.id,message).run();
+  await env.DB.prepare("UPDATE conversations SET updated_at=datetime('now') WHERE id=?").bind(conversation.id).run();
+  return json({ok:true,conversationId:conversation.id,message:{id:messageId,body:message,senderId:user.id,createdAt:new Date().toISOString()},username:target.username},201);
+ }
+ if(conversationsRoute&&conversationsRoute[1]&&request.method==="GET"){
+  const user=await currentUser(request,env);if(!user)return json({ok:false,error:"Masuk untuk membaca pesan."},401);
+  const conversationId=conversationsRoute[1];
+  const conversation=await env.DB.prepare("SELECT id FROM conversations WHERE id=? AND (user_a=? OR user_b=?)").bind(conversationId,user.id,user.id).first();
+  if(!conversation)return json({ok:false,error:"Percakapan tidak ditemukan."},404);
+  const rows=await env.DB.prepare("SELECT m.id,m.body,m.sender_id AS senderId,m.created_at AS createdAt,u.username,u.display_name AS displayName FROM messages m JOIN users u ON u.id=m.sender_id WHERE m.conversation_id=? ORDER BY m.created_at ASC LIMIT 200").bind(conversationId).all();
+  await env.DB.prepare("UPDATE messages SET read_at=datetime('now') WHERE conversation_id=? AND sender_id<>? AND read_at IS NULL").bind(conversationId,user.id).run();
+  return json({ok:true,items:rows.results||[]});
+ }
  return json({ok:false,error:"Not found"},404);
 }};
