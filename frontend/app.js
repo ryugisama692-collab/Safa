@@ -290,6 +290,65 @@ document.getElementById('inboxBtn').addEventListener('click',async()=>{
  }catch(error){notificationList.textContent=error.message||'Aktivitas gagal dimuat.';}
 });
 document.getElementById('closeNotifications').addEventListener('click',()=>notificationsDialog.close());
+const inboxDialog=document.getElementById('inboxDialog');
+const conversationList=document.getElementById('conversationList');
+const chatMessages=document.getElementById('chatMessages');
+const chatHeader=document.getElementById('chatHeader');
+const chatForm=document.getElementById('chatForm');
+const chatInput=document.getElementById('chatInput');
+let activeConversationId=null;
+async function loadConversations(){
+ if(!currentUser){conversationList.textContent='Masuk untuk melihat pesan.';return;}
+ conversationList.textContent='Memuat percakapan...';
+ try{
+  const response=await fetch(API_BASE+'/api/messages/conversations');const data=await readApiResponse(response);if(!response.ok||!data.ok)throw new Error(data.error||'Pesan gagal dimuat.');
+  conversationList.replaceChildren();
+  if(!data.items.length){conversationList.textContent='Belum ada percakapan. Mulai dengan username penerima di atas.';return;}
+  data.items.forEach(item=>{
+   const button=document.createElement('button');button.type='button';button.className='conversation-item';
+   const name=document.createElement('strong');name.textContent=item.displayName+' (@'+item.username+')';
+   const preview=document.createElement('span');preview.textContent=item.lastMessage||'Belum ada pesan';
+   const unread=document.createElement('small');unread.textContent=Number(item.unreadCount)>0?item.unreadCount+' belum dibaca':'';
+   button.append(name,preview,unread);button.addEventListener('click',()=>openConversation(item.id,item.displayName,item.username));conversationList.append(button);
+  });
+ }catch(error){conversationList.textContent=error.message||'Gagal memuat pesan.';}
+}
+async function openConversation(id,displayName,username){
+ activeConversationId=id;chatHeader.textContent=displayName+' (@'+username+')';chatMessages.textContent='Memuat pesan...';chatInput.disabled=false;chatForm.querySelector('button').disabled=false;
+ try{
+  const response=await fetch(API_BASE+'/api/messages/conversations/'+encodeURIComponent(id)+'/messages');const data=await readApiResponse(response);if(!response.ok||!data.ok)throw new Error(data.error||'Percakapan gagal dibuka.');
+  chatMessages.replaceChildren();
+  if(!data.items.length){chatMessages.textContent='Belum ada pesan.';return;}
+  data.items.forEach(item=>{
+   const bubble=document.createElement('div');bubble.className='chat-bubble'+(item.senderId===currentUser.id?' mine':'');
+   const text=document.createElement('p');text.textContent=item.body;
+   const time=document.createElement('small');time.textContent=new Date(item.createdAt+'Z').toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
+   bubble.append(text,time);chatMessages.append(bubble);
+  });
+  chatMessages.scrollTop=chatMessages.scrollHeight;
+ }catch(error){chatMessages.textContent=error.message||'Pesan gagal dimuat.';}
+}
+document.getElementById('inboxBtn').addEventListener('click',()=>{if(!currentUser){setAuthMode('login');authDialog.showModal();return;}inboxDialog.showModal();loadConversations();});
+document.getElementById('closeInbox').addEventListener('click',()=>inboxDialog.close());
+document.getElementById('newMessageForm').addEventListener('submit',async event=>{
+ event.preventDefault();if(!currentUser){setAuthMode('login');authDialog.showModal();return;}
+ const username=document.getElementById('messageUsername').value.trim();const body=document.getElementById('newMessageText').value.trim();const button=event.currentTarget.querySelector('button');button.disabled=true;
+ try{
+  const response=await fetch(API_BASE+'/api/messages/conversations',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({username,body})});const data=await readApiResponse(response);if(!response.ok||!data.ok)throw new Error(data.error||'Pesan gagal dikirim.');
+  event.currentTarget.reset();await loadConversations();const item=data;const targetName=username;await openConversation(data.conversationId,targetName,username);
+ }catch(error){notify('Pesan gagal dikirim',error.message||'Coba lagi.');}
+ finally{button.disabled=false;}
+});
+chatForm.addEventListener('submit',async event=>{
+ event.preventDefault();if(!activeConversationId)return;const body=chatInput.value.trim();if(!body)return;const button=chatForm.querySelector('button');button.disabled=true;
+ try{
+  const response=await fetch(API_BASE+'/api/messages/conversations',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({username:document.getElementById('chatHeader').textContent.match(/@([a-z0-9_]+)/i)?.[1]||'',body})});
+  const data=await readApiResponse(response);if(!response.ok||!data.ok)throw new Error(data.error||'Pesan gagal dikirim.');
+  chatInput.value='';await loadConversations();await openConversation(data.conversationId,document.getElementById('chatHeader').textContent.split(' (@')[0],document.getElementById('chatHeader').textContent.match(/@([a-z0-9_]+)/i)?.[1]||'');
+ }catch(error){notify('Pesan gagal dikirim',error.message||'Coba lagi.');}
+ finally{button.disabled=false;}
+});
+
 const profileEditForm=document.getElementById('profileEditForm');
 profileEditForm.addEventListener('submit',async event=>{
  event.preventDefault();if(!viewedProfile||!viewedProfile.isOwnProfile)return;
