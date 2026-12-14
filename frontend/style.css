@@ -86,3 +86,27 @@
 .chat-presence{padding:3px 10px;font-size:10px;color:#9be5b3;background:#171722}.typing-indicator{min-height:18px;padding:0 10px;font-size:10px;color:#ff9ab9;background:#0d0d14}.message-alert-count{position:absolute;top:1px;right:22%;min-width:16px;height:16px;padding:1px 4px;border-radius:20px;background:#ff477e;color:#fff;font-size:9px;line-height:14px}#inboxBtn{position:relative}
 
 .creator-stats{margin:18px 0;padding:14px;border:1px solid #34343f;border-radius:16px;background:#15151d}.creator-stats h3{margin:0 0 12px;font-size:15px}.creator-stats-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.creator-stats-grid div{display:flex;flex-direction:column;gap:4px;padding:10px 6px;border-radius:12px;background:#20202a;text-align:center}.creator-stats-grid strong{font-size:20px}.creator-stats-grid small,.creator-stats p{color:#a6a6b4;font-size:11px}.creator-stats p{margin:10px 0 0;line-height:1.5}
+
+/* Dedicated page navigation: each destination owns the viewport. */
+.page-dialog{position:fixed;inset:0;margin:0;width:100%;max-width:none;height:100%;max-height:none;padding:0;border:0;border-radius:0;background:var(--bg);overflow-y:auto;overscroll-behavior:contain}
+.page-dialog::backdrop{background:var(--bg)}
+.page-dialog>.dialog-content{width:min(100%,760px);min-height:100%;margin:0 auto;padding:76px 18px 34px;background:var(--bg);text-align:left}
+.page-dialog .page-back{position:fixed;z-index:4;top:max(12px,env(safe-area-inset-top));left:14px;float:none;width:42px;height:42px;border:1px solid #343447;border-radius:14px;background:#171722;color:#fff;font-size:25px;line-height:1}
+.page-heading{margin:0 0 22px;padding:0 4px}
+.page-heading h2{margin:5px 0 4px;font-size:27px;letter-spacing:-.8px}
+.page-heading p{margin:0;color:var(--muted);font-size:13px}
+.eyebrow{font-size:10px;font-weight:800;letter-spacing:2px;color:#ff8db7}
+.page-dialog .profile-page-heading{margin-bottom:12px}
+.page-dialog .profile-content{padding-top:76px;text-align:center}
+.page-dialog .profile-content .page-back{left:14px}
+.page-dialog .profile-content .profile-avatar{width:88px;height:88px}
+.page-dialog .profile-content .profile-video-grid{margin-top:18px}
+.page-dialog .inbox-layout{display:grid;grid-template-columns:minmax(0, .8fr) minmax(0,1.2fr);gap:12px;min-height:55vh}
+.page-dialog .conversation-list,.page-dialog .chat-panel{min-height:55vh}
+.page-dialog .search-results{max-height:none;overflow:visible}
+.create-shell{width:min(100%,760px);min-height:100%;margin:auto;padding:78px 18px 36px}
+.create-shell .upload-panel{max-width:none;margin:0 0 14px}
+.create-shell .draft-panel{max-width:none;margin:14px 0}
+.bottom-nav{padding-bottom:max(7px,env(safe-area-inset-bottom));}
+.bottom-nav .create-nav{cursor:pointer}
+@media(max-width:640px){.page-dialog>.dialog-content{padding:76px 16px 28px}.page-dialog .inbox-layout{grid-template-columns:1fr;min-height:0}.page-dialog .conversation-list{min-height:100px;max-height:30vh;overflow:auto}.page-dialog .chat-panel{min-height:42vh}.page-dialog .profile-video-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.create-shell{padding-inline:12px}.bottom-nav{gap:0}.bottom-nav a,.bottom-nav button,.create-nav{min-width:0;flex:1}}
