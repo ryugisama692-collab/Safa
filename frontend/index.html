@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
-  <header class="topbar"><a class="brand" href="#" aria-label="SafaSocial beranda"><span class="brand-mark">S</span> SafaSocial</a><button class="icon-button" id="searchBtn" aria-label="Cari">⌕</button></header>
+  <header class="topbar"><a class="brand" href="#" aria-label="SafaSocial beranda"><span class="brand-mark">S</span> SafaSocial</a><div class="top-actions"><button class="icon-button" id="searchBtn" aria-label="Cari">⌕</button><button class="account-button" id="accountBtn">Masuk</button></div></header>
   <main>
     <nav class="feed-tabs" aria-label="Pilihan feed"><button class="active">Untukmu</button><button>Mengikuti</button><button>Terbaru</button></nav>
     <section id="feed" class="feed" aria-live="polite">
@@ -22,6 +22,7 @@
     <section class="upload-panel"><div><strong>Mulai jadi kreator</strong><p>Pilih video dari perangkat untuk melihat pratinjau.</p></div><label class="upload-button" for="videoInput">＋ Upload video</label><input id="videoInput" type="file" accept="video/*" hidden></section>
   </main>
   <nav class="bottom-nav" aria-label="Navigasi utama"><a class="selected" href="#"><span>⌂</span><small>Beranda</small></a><button id="discoverBtn"><span>⌕</span><small>Jelajah</small></button><label for="videoInput" class="create-nav"><span>＋</span><small>Buat</small></label><button id="inboxBtn"><span>♡</span><small>Aktivitas</small></button><button id="profileBtn"><span>◉</span><small>Profil</small></button></nav>
+  <dialog id="authDialog"><div class="dialog-content auth-content"><button class="dialog-close" id="closeAuth">×</button><h2 id="authTitle">Selamat datang</h2><p id="authHint">Masuk atau buat akun SafaSocial.</p><form id="authForm"><label for="authUsername">Username</label><input id="authUsername" name="username" autocomplete="username" minlength="3" maxlength="20" required><div id="displayNameWrap" hidden><label for="authDisplayName">Nama tampilan</label><input id="authDisplayName" name="displayName" maxlength="40" autocomplete="name"></div><label for="authPassword">Password</label><input id="authPassword" name="password" type="password" minlength="8" autocomplete="current-password" required><button class="auth-submit" id="authSubmit" type="submit">Masuk</button></form><button class="auth-switch" id="authSwitch" type="button">Belum punya akun? Daftar</button><p class="auth-note">Gunakan password minimal 8 karakter. Jangan gunakan password akun lain.</p></div></dialog>
   <dialog id="messageDialog"><div class="dialog-content"><button class="dialog-close" id="closeDialog">×</button><h2 id="dialogTitle">SafaSocial</h2><p id="dialogText"></p></div></dialog>
   <script src="./app.js"></script>
 </body>
