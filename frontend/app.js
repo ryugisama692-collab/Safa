@@ -84,10 +84,10 @@ async function runSearch(query){
   }
  }catch(error){searchResults.textContent=error.message||'Pencarian gagal.';}
 }
-async function loadFeed(){
+async function loadFeed(following=false){
  const feed=document.getElementById('feed');
  try{
-  const response=await fetch(API_BASE+'/api/feed?limit=20');
+  const response=await fetch(API_BASE+'/api/feed?limit=20'+(following?'&following=1':''));
   const data=await readApiResponse(response);
   if(!response.ok||!data.ok)throw new Error(data.error||'Feed belum dapat dimuat.');
   feed.replaceChildren();
@@ -137,11 +137,9 @@ commentForm.addEventListener('submit',async event=>{
 document.querySelectorAll('.feed-tabs button').forEach((tab,index)=>tab.addEventListener('click',()=>{
  document.querySelectorAll('.feed-tabs button').forEach(x=>x.classList.remove('active'));tab.classList.add('active');
  if(index===1&&!currentUser){setAuthMode('login');authDialog.showModal();return;}
- if(index===1){loadFollowingFeed();}else loadFeed();
+ if(index===1){loadFeed(true);}else loadFeed(false);
 }));
-async function loadFollowingFeed(){
- const feed=document.getElementById('feed');feed.replaceChildren();const note=document.createElement('div');note.className='feed-empty';note.textContent='Feed Mengikuti akan tersedia setelah endpoint personalisasi berikutnya selesai.';feed.append(note);
-}
+
 
 loadFeed();
 
