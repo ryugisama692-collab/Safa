@@ -221,6 +221,7 @@ export default {async fetch(request,env){
   const messageId=crypto.randomUUID();
   await env.DB.prepare("INSERT INTO messages (id,conversation_id,sender_id,body) VALUES (?,?,?,?)").bind(messageId,conversation.id,user.id,message).run();
   await env.DB.prepare("UPDATE conversations SET updated_at=datetime('now') WHERE id=?").bind(conversation.id).run();
+  await env.DB.prepare("INSERT INTO message_notifications (id,recipient_id,sender_id,conversation_id,message_id,preview) VALUES (?,?,?,?,?,?)").bind(crypto.randomUUID(),target.id,user.id,conversation.id,messageId,message.slice(0,120)).run();
   return json({ok:true,conversationId:conversation.id,message:{id:messageId,body:message,senderId:user.id,createdAt:new Date().toISOString()},username:target.username},201);
  }
  if(conversationsRoute&&conversationsRoute[1]&&request.method==="POST"){
