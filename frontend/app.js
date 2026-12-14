@@ -108,10 +108,11 @@ async function loadFeed(following=false){
    const caption=document.createElement('p');caption.textContent=video.caption||'';
    info.append(author,caption);
    const actions=document.createElement('div');actions.className='actions';
-   const like=document.createElement('button');like.type='button';like.className='action like-btn';like.innerHTML='<span>♡</span><small>'+video.likeCount+'</small>';
+   const like=document.createElement('button');like.type='button';like.className='action like-btn';like.setAttribute('aria-label','Suka');like.setAttribute('aria-pressed',String(Boolean(video.likedByMe)));if(video.likedByMe)like.classList.add('liked');like.innerHTML='<span>'+(video.likedByMe?'♥':'♡')+'</span><small>'+video.likeCount+'</small>';
    like.addEventListener('click',async()=>{
     if(!currentUser){setAuthMode('login');authDialog.showModal();return;}
-    try{const r=await fetch(API_BASE+'/api/videos/'+encodeURIComponent(video.id)+'/like',{method:'POST'});const d=await readApiResponse(r);if(!r.ok||!d.ok)throw new Error(d.error||'Tidak bisa menyukai video.');like.classList.toggle('liked',d.liked);like.querySelector('span').textContent=d.liked?'♥':'♡';like.querySelector('small').textContent=d.likeCount;}catch(e){notify('Tidak berhasil',e.message);}
+    like.disabled=true;
+    try{const r=await fetch(API_BASE+'/api/videos/'+encodeURIComponent(video.id)+'/like',{method:'POST'});const d=await readApiResponse(r);if(!r.ok||!d.ok)throw new Error(d.error||'Tidak bisa menyukai video.');like.classList.toggle('liked',d.liked);like.setAttribute('aria-pressed',String(d.liked));like.querySelector('span').textContent=d.liked?'♥':'♡';like.querySelector('small').textContent=d.likeCount;video.likedByMe=d.liked;video.likeCount=d.likeCount;}catch(e){notify('Tidak berhasil',e.message);}finally{like.disabled=false;}
    });
    const comment=document.createElement('button');comment.type='button';comment.className='action comment-btn';comment.innerHTML='<span>◯</span><small>'+video.commentCount+'</small>';
    comment.addEventListener('click',()=>openComments(video));
