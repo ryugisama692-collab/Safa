@@ -84,10 +84,10 @@ async function runSearch(query){
   }
  }catch(error){searchResults.textContent=error.message||'Pencarian gagal.';}
 }
-async function loadFeed(following=false){
+async function loadFeed(following=false,sort='popular'){
  const feed=document.getElementById('feed');
  try{
-  const response=await fetch(API_BASE+'/api/feed?limit=20'+(following?'&following=1':''));
+  const response=await fetch(API_BASE+'/api/feed?limit=20'+(following?'&following=1':'&sort='+encodeURIComponent(sort)));
   const data=await readApiResponse(response);
   if(!response.ok||!data.ok)throw new Error(data.error||'Feed belum dapat dimuat.');
   feed.replaceChildren();
@@ -155,7 +155,8 @@ commentForm.addEventListener('submit',async event=>{
 document.querySelectorAll('.feed-tabs button').forEach((tab,index)=>tab.addEventListener('click',()=>{
  document.querySelectorAll('.feed-tabs button').forEach(x=>x.classList.remove('active'));tab.classList.add('active');
  if(index===1&&!currentUser){setAuthMode('login');authDialog.showModal();return;}
- if(index===1){loadFeed(true);}else loadFeed(false);
+ if(index===1){loadFeed(true);return;}
+ loadFeed(false,index===2?'latest':'popular');
 }));
 
 
