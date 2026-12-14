@@ -198,6 +198,17 @@ export default {async fetch(request,env){
   await env.DB.prepare("UPDATE conversations SET updated_at=datetime('now') WHERE id=?").bind(conversation.id).run();
   return json({ok:true,conversationId:conversation.id,message:{id:messageId,body:message,senderId:user.id,createdAt:new Date().toISOString()},username:target.username},201);
  }
+ if(conversationsRoute&&conversationsRoute[1]&&request.method==="POST"){
+  const user=await currentUser(request,env);if(!user)return json({ok:false,error:"Masuk untuk mengirim pesan."},401);
+  const conversationId=conversationsRoute[1];
+  const conversation=await env.DB.prepare("SELECT id,user_a,user_b FROM conversations WHERE id=? AND (user_a=? OR user_b=?)").bind(conversationId,user.id,user.id).first();
+  if(!conversation)return json({ok:false,error:"Percakapan tidak ditemukan."},404);
+  let body;try{body=await request.json();}catch{return json({ok:false,error:"Format pesan tidak valid."},400);}
+  const message=String(body.body||"").trim();if(!message||message.length>2000)return json({ok:false,error:"Pesan harus 1–2000 karakter."},400);
+  const id=crypto.randomUUID();await env.DB.prepare("INSERT INTO messages (id,conversation_id,sender_id,body) VALUES (?,?,?,?)").bind(id,conversationId,user.id,message).run();
+  await env.DB.prepare("UPDATE conversations SET updated_at=datetime('now') WHERE id=?").bind(conversationId).run();
+  return json({ok:true,message:{id,body:message,senderId:user.id,createdAt:new Date().toISOString()}},201);
+ }
  if(conversationsRoute&&conversationsRoute[1]&&request.method==="GET"){
   const user=await currentUser(request,env);if(!user)return json({ok:false,error:"Masuk untuk membaca pesan."},401);
   const conversationId=conversationsRoute[1];
