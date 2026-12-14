@@ -42,6 +42,109 @@ async function loadCurrentUser(){try{const r=await fetch(API_BASE+'/api/me',{hea
 authForm.addEventListener('submit',async e=>{e.preventDefault();authSubmit.disabled=true;authSubmit.textContent='Memproses...';const payload={username:document.getElementById('authUsername').value.trim(),password:passwordInput.value};if(authMode==='register')payload.displayName=document.getElementById('authDisplayName').value.trim();try{const r=await fetch(API_BASE+'/api/auth/'+(authMode==='register'?'register':'login'),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});const data=await readApiResponse(r);if(!r.ok||!data.ok){let message=data.error||('Permintaan gagal (HTTP '+r.status+').');if(data.code)message+='\\nKode: '+data.code;if(data.detail)message+='\\nDetail: '+data.detail;if(data.diagnosticId)message+='\\nID diagnostik: '+data.diagnosticId;throw new Error(message);}currentUser=data.user;updateAccount();authDialog.close();authForm.reset();notify(authMode==='register'?'Akun berhasil dibuat':'Berhasil masuk','Selamat datang, '+currentUser.displayName+'!');}catch(err){notify('Tidak berhasil',err.message||'Coba lagi.');}finally{authSubmit.disabled=false;authSubmit.textContent=authMode==='register'?'Daftar':'Masuk';}});
 loadCurrentUser();
 
+const searchDialog=document.getElementById('searchDialog');
+const searchInput=document.getElementById('searchInput');
+const searchResults=document.getElementById('searchResults');
+let searchTimer=null;
+function openSearch(){searchDialog.showModal();searchInput.focus();}
+document.getElementById('searchBtn').addEventListener('click',openSearch);
+document.getElementById('discoverBtn').addEventListener('click',openSearch);
+document.getElementById('closeSearch').addEventListener('click',()=>searchDialog.close());
+searchInput.addEventListener('input',()=>{
+ clearTimeout(searchTimer);
+ const query=searchInput.value.trim();
+ if(query.length<2){searchResults.textContent='Ketik minimal 2 karakter untuk mencari.';return;}
+ searchResults.textContent='Mencari...';
+ searchTimer=setTimeout(()=>runSearch(query),300);
+});
+async function runSearch(query){
+ try{
+  const response=await fetch(API_BASE+'/api/search?q='+encodeURIComponent(query));
+  const data=await readApiResponse(response);
+  if(!response.ok||!data.ok)throw new Error(data.error||'Pencarian gagal.');
+  searchResults.replaceChildren();
+  if(!data.users.length&&!data.videos.length){searchResults.textContent='Tidak ada hasil yang cocok.';return;}
+  if(data.users.length){
+   const heading=document.createElement('h3');heading.textContent='Kreator';searchResults.append(heading);
+   data.users.forEach(user=>{
+    const item=document.createElement('button');item.type='button';item.className='search-user';
+    const avatar=document.createElement('span');avatar.className='search-avatar';avatar.textContent=(user.displayName||user.username).slice(0,1).toUpperCase();
+    const info=document.createElement('span');const name=document.createElement('strong');name.textContent=user.displayName;const handle=document.createElement('small');handle.textContent='@'+user.username;info.append(name,handle);item.append(avatar,info);
+    item.addEventListener('click',()=>{searchDialog.close();showProfile(user.username);});searchResults.append(item);
+   });
+  }
+  if(data.videos.length){
+   const heading=document.createElement('h3');heading.textContent='Video';searchResults.append(heading);
+   data.videos.forEach(video=>{
+    const item=document.createElement('div');item.className='search-video';
+    const caption=document.createElement('p');caption.textContent=video.caption||'Video tanpa caption';
+    const by=document.createElement('small');by.textContent='@'+video.username+' · ♥ '+video.likeCount;
+    item.append(caption,by);searchResults.append(item);
+   });
+  }
+ }catch(error){searchResults.textContent=error.message||'Pencarian gagal.';}
+}
+async function loadFeed(){
+ const feed=document.getElementById('feed');
+ try{
+  const response=await fetch(API_BASE+'/api/feed?limit=20');
+  const data=await readApiResponse(response);
+  if(!response.ok||!data.ok)throw new Error(data.error||'Feed belum dapat dimuat.');
+  feed.replaceChildren();
+  if(!data.items.length){
+   const empty=document.createElement('div');empty.className='feed-empty';
+   const heading=document.createElement('strong');heading.textContent='Belum ada video';
+   const note=document.createElement('p');note.textContent='Video kreator akan muncul di sini setelah fitur publikasi diaktifkan.';
+   empty.append(heading,note);feed.append(empty);return;
+  }
+  data.items.forEach(video=>{
+   const card=document.createElement('article');card.className='video-card';
+   const stage=document.createElement('div');stage.className='video-stage real-video-stage';
+   const player=document.createElement('video');player.className='feed-video';player.controls=true;player.playsInline=true;player.preload='metadata';player.src=video.mediaUrl;
+   if(video.thumbnailUrl)player.poster=video.thumbnailUrl;
+   stage.append(player);
+   const info=document.createElement('div');info.className='video-info';
+   const author=document.createElement('button');author.type='button';author.className='video-author';author.textContent='@'+video.username;author.addEventListener('click',()=>showProfile(video.username));
+   const caption=document.createElement('p');caption.textContent=video.caption||'';
+   info.append(author,caption);
+   const actions=document.createElement('div');actions.className='actions';
+   const like=document.createElement('button');like.type='button';like.className='action like-btn';like.innerHTML='<span>♡</span><small>'+video.likeCount+'</small>';
+   like.addEventListener('click',async()=>{
+    if(!currentUser){setAuthMode('login');authDialog.showModal();return;}
+    try{const r=await fetch(API_BASE+'/api/videos/'+encodeURIComponent(video.id)+'/like',{method:'POST'});const d=await readApiResponse(r);if(!r.ok||!d.ok)throw new Error(d.error||'Tidak bisa menyukai video.');like.classList.toggle('liked',d.liked);like.querySelector('span').textContent=d.liked?'♥':'♡';like.querySelector('small').textContent=d.likeCount;}catch(e){notify('Tidak berhasil',e.message);}
+   });
+   const comment=document.createElement('button');comment.type='button';comment.className='action comment-btn';comment.innerHTML='<span>◯</span><small>'+video.commentCount+'</small>';
+   comment.addEventListener('click',()=>openComments(video));
+   const share=document.createElement('button');share.type='button';share.className='action share-btn';share.innerHTML='<span>↗</span><small>Bagikan</small>';share.addEventListener('click',async()=>{try{await navigator.share({title:'SafaSocial',text:video.caption||'Lihat video ini di SafaSocial',url:location.href});}catch{}});
+   actions.append(like,comment,share);card.append(stage,info,actions);feed.append(card);
+  });
+ }catch(error){feed.replaceChildren();const empty=document.createElement('div');empty.className='feed-empty';empty.textContent=error.message||'Feed gagal dimuat.';feed.append(empty);}
+}
+const commentDialog=document.getElementById('commentDialog');
+const commentList=document.getElementById('commentList');
+const commentForm=document.getElementById('commentForm');
+let activeCommentVideo=null;
+document.getElementById('closeComments').addEventListener('click',()=>commentDialog.close());
+async function openComments(video){
+ activeCommentVideo=video;commentDialog.showModal();commentList.textContent='Memuat komentar...';
+ try{const r=await fetch(API_BASE+'/api/videos/'+encodeURIComponent(video.id)+'/comments');const d=await readApiResponse(r);if(!r.ok||!d.ok)throw new Error(d.error||'Komentar gagal dimuat.');commentList.replaceChildren();if(!d.items.length){commentList.textContent='Belum ada komentar.';return;}d.items.forEach(item=>{const row=document.createElement('div');row.className='comment-item';const user=document.createElement('strong');user.textContent='@'+item.username;const body=document.createElement('p');body.textContent=item.body;row.append(user,body);commentList.append(row);});}catch(e){commentList.textContent=e.message;}
+}
+commentForm.addEventListener('submit',async event=>{
+ event.preventDefault();if(!activeCommentVideo)return;if(!currentUser){commentDialog.close();setAuthMode('login');authDialog.showModal();return;}
+ const field=document.getElementById('commentInput');const button=commentForm.querySelector('button');const body=field.value.trim();if(!body)return;button.disabled=true;
+ try{const r=await fetch(API_BASE+'/api/videos/'+encodeURIComponent(activeCommentVideo.id)+'/comments',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({body})});const d=await readApiResponse(r);if(!r.ok||!d.ok)throw new Error(d.error||'Komentar gagal dikirim.');field.value='';await openComments(activeCommentVideo);}catch(e){notify('Komentar gagal',e.message);}finally{button.disabled=false;}
+});
+document.querySelectorAll('.feed-tabs button').forEach((tab,index)=>tab.addEventListener('click',()=>{
+ document.querySelectorAll('.feed-tabs button').forEach(x=>x.classList.remove('active'));tab.classList.add('active');
+ if(index===1&&!currentUser){setAuthMode('login');authDialog.showModal();return;}
+ if(index===1){loadFollowingFeed();}else loadFeed();
+}));
+async function loadFollowingFeed(){
+ const feed=document.getElementById('feed');feed.replaceChildren();const note=document.createElement('div');note.className='feed-empty';note.textContent='Feed Mengikuti akan tersedia setelah endpoint personalisasi berikutnya selesai.';feed.append(note);
+}
+
+loadFeed();
+
 const profileDialog=document.getElementById('profileDialog');
 const profileFollow=document.getElementById('profileFollow');
 let viewedProfile=null;
