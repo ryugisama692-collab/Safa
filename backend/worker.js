@@ -15,8 +15,8 @@ async function currentUser(request,env){const token=cookieToken(request);if(!tok
 export default {async fetch(request,env){
  const url=new URL(request.url);
  if(request.method==="GET"&&(url.pathname==="/"||url.pathname==="/index.html"))return new Response(HTML,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-cache"}});
- if(request.method==="GET"&&url.pathname==="/style.css")return new Response(CSS,{headers:{"content-type":"text/css; charset=utf-8","cache-control":"public, max-age=300"}});
- if(request.method==="GET"&&url.pathname==="/app.js")return new Response(JS,{headers:{"content-type":"text/javascript; charset=utf-8","cache-control":"public, max-age=300"}});
+ if(request.method==="GET"&&url.pathname==="/style.css")return new Response(CSS,{headers:{"content-type":"text/css; charset=utf-8","cache-control":"no-store"}});
+ if(request.method==="GET"&&url.pathname==="/app.js")return new Response(JS,{headers:{"content-type":"text/javascript; charset=utf-8","cache-control":"no-store"}});
  if(url.pathname==="/health"&&request.method==="GET")return json({ok:true,service:"SafaSocial",status:"online",stage:"accounts-login",databaseConfigured:Boolean(env.DB)});
  if(!env.DB&&url.pathname.startsWith("/api/"))return json({ok:false,error:"Database belum tersedia."},503);
  if(url.pathname==="/api/auth/register"&&request.method==="POST"){
