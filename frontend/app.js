@@ -216,6 +216,8 @@ async function showProfile(username){
   document.getElementById('profileFollowing').textContent=viewedProfile.followingCount;
   document.getElementById('profileJoined').textContent='Bergabung '+new Date(viewedProfile.createdAt+'Z').toLocaleDateString('id-ID',{month:'long',year:'numeric'});
   profileFollow.hidden=viewedProfile.isOwnProfile;
+  const creatorStats=document.getElementById('creatorStats');creatorStats.hidden=!viewedProfile.isOwnProfile;
+  if(viewedProfile.isOwnProfile){try{const statsResponse=await fetch(API_BASE+'/api/me/creator-stats');const statsData=await readApiResponse(statsResponse);if(!statsResponse.ok||!statsData.ok)throw new Error(statsData.error||'Statistik tidak tersedia.');document.getElementById('creatorLikes').textContent=statsData.stats.likes;document.getElementById('creatorComments').textContent=statsData.stats.comments;document.getElementById('creatorRecent').textContent=statsData.stats.recentVideos;}catch(error){creatorStats.querySelector('p').textContent=error.message||'Statistik belum tersedia.';}}
   profileFollow.textContent=viewedProfile.isFollowing?'Mengikuti':(viewedProfile.isFollowRequestPending?'Diminta':'Ikuti');
   profileEditForm.hidden=!viewedProfile.isOwnProfile;
   profileTabs.hidden=!viewedProfile.isOwnProfile;
