@@ -32,10 +32,11 @@ export default {async fetch(request,env){
   const user=await currentUser(request,env);if(!user)return json({ok:false,error:"Masuk terlebih dahulu."},401);
   let body;try{body=await request.json();}catch{return json({ok:false,error:"Format profil tidak valid."},400);}
   const displayName=String(body.displayName??"").trim();const bio=String(body.bio??"").trim();
+  const isPrivate=body.isPrivate===undefined?Boolean(user.isPrivate):Boolean(body.isPrivate);
   if(displayName.length<1||displayName.length>40)return json({ok:false,error:"Nama tampilan harus 1–40 karakter."},400);
   if(bio.length>160)return json({ok:false,error:"Bio maksimal 160 karakter."},400);
-  await env.DB.prepare("UPDATE users SET display_name=?,bio=? WHERE id=?").bind(displayName,bio,user.id).run();
-  return json({ok:true,user:{...user,displayName,bio}});
+  await env.DB.prepare("UPDATE users SET display_name=?,bio=?,is_private=? WHERE id=?").bind(displayName,bio,isPrivate?1:0,user.id).run();
+  return json({ok:true,user:{...user,displayName,bio,isPrivate}});
  }
  if(url.pathname==="/api/notifications"&&request.method==="GET"){
   const user=await currentUser(request,env);if(!user)return json({ok:false,error:"Masuk untuk melihat aktivitas."},401);
@@ -93,7 +94,7 @@ export default {async fetch(request,env){
  const profileRoute=url.pathname.match(/^\/api\/users\/([a-z0-9_]{3,20})$/i);
  if(profileRoute&&request.method==="GET"){
   const username=profileRoute[1].toLowerCase();
-  const row=await env.DB.prepare("SELECT id,username,display_name,bio,avatar_key,created_at FROM users WHERE username=?").bind(username).first();
+  const row=await env.DB.prepare("SELECT id,username,display_name,bio,avatar_key,is_private,created_at FROM users WHERE username=?").bind(username).first();
   if(!row)return json({ok:false,error:"Profil tidak ditemukan."},404);
   const [posts,followers,following]=await Promise.all([
    env.DB.prepare("SELECT COUNT(*) AS total FROM videos WHERE user_id=? AND status='ready' AND visibility='public'").bind(row.id).first(),
@@ -102,7 +103,7 @@ export default {async fetch(request,env){
   ]);
   const viewer=await currentUser(request,env);
   const relation=viewer?await env.DB.prepare("SELECT 1 FROM follows WHERE follower_id=? AND followed_id=?").bind(viewer.id,row.id).first():null;
-  return json({ok:true,profile:{id:row.id,username:row.username,displayName:row.display_name,bio:row.bio||"",avatarUrl:row.avatar_key||null,createdAt:row.created_at,postCount:posts?.total||0,followerCount:followers?.total||0,followingCount:following?.total||0,isFollowing:Boolean(relation),isOwnProfile:viewer?.id===row.id}});
+  return json({ok:true,profile:{id:row.id,username:row.username,displayName:row.display_name,bio:row.bio||"",avatarUrl:row.avatar_key||null,isPrivate:Boolean(row.is_private),createdAt:row.created_at,postCount:posts?.total||0,followerCount:followers?.total||0,followingCount:following?.total||0,isFollowing:Boolean(relation),isOwnProfile:viewer?.id===row.id}});
  }
  if(url.pathname==="/api/feed"&&request.method==="GET"){try{
   const raw=Number(url.searchParams.get("limit")||10);const limit=Number.isFinite(raw)?Math.min(20,Math.max(1,Math.floor(raw))):10;
