@@ -126,6 +126,21 @@ export default {async fetch(request,env){
   ]);
   return json({ok:true,users:users.results||[],videos:videos.results||[]});
  }
+ const userVideosRoute=url.pathname.match(/^\/api\/users\/([a-z0-9_]{3,20})\/videos$/i);
+ if(userVideosRoute&&request.method==="GET"){
+  const username=userVideosRoute[1].toLowerCase();const viewer=await currentUser(request,env);
+  const owner=await env.DB.prepare("SELECT id,username,is_private FROM users WHERE username=?").bind(username).first();
+  if(!owner)return json({ok:false,error:"Profil tidak ditemukan."},404);
+  const follows=viewer?await env.DB.prepare("SELECT 1 FROM follows WHERE follower_id=? AND followed_id=?").bind(viewer.id,owner.id).first():null;
+  if(owner.is_private&&viewer?.id!==owner.id&&!follows)return json({ok:false,error:"Konten akun privat hanya terlihat oleh pemilik dan pengikutnya."},403);
+  const type=url.searchParams.get("type")==="liked"?"liked":"posts";
+  if(type==="liked"&&viewer?.id!==owner.id)return json({ok:false,error:"Daftar video disukai hanya dapat dilihat pemilik akun."},403);
+  const sql=type==="liked"
+   ?"SELECT v.id,v.caption,v.media_key AS mediaUrl,v.thumbnail_key AS thumbnailUrl,v.created_at AS createdAt,u.username,u.display_name AS displayName,(SELECT COUNT(*) FROM likes l2 WHERE l2.video_id=v.id) AS likeCount FROM likes l JOIN videos v ON v.id=l.video_id JOIN users u ON u.id=v.user_id WHERE l.user_id=? AND v.status='ready' AND v.visibility='public' AND (u.is_private=0 OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id=? AND f.followed_id=u.id)) ORDER BY l.created_at DESC LIMIT 60"
+   :"SELECT v.id,v.caption,v.media_key AS mediaUrl,v.thumbnail_key AS thumbnailUrl,v.created_at AS createdAt,u.username,u.display_name AS displayName,(SELECT COUNT(*) FROM likes l2 WHERE l2.video_id=v.id) AS likeCount FROM videos v JOIN users u ON u.id=v.user_id WHERE v.user_id=? AND v.status='ready' AND v.visibility='public' ORDER BY v.created_at DESC LIMIT 60";
+  const result=type==="liked"?await env.DB.prepare(sql).bind(owner.id,owner.id).all():await env.DB.prepare(sql).bind(owner.id).all();
+  return json({ok:true,type,items:result.results||[]});
+ }
  const profileRoute=url.pathname.match(/^\/api\/users\/([a-z0-9_]{3,20})$/i);
  if(profileRoute&&request.method==="GET"){
   const username=profileRoute[1].toLowerCase();
