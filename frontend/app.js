@@ -4,7 +4,7 @@ const uploadPanel=document.querySelector('.upload-panel');
 const draftPanel=document.createElement('section');
 draftPanel.className='draft-panel';
 draftPanel.hidden=true;
-draftPanel.innerHTML='<div class="draft-heading"><strong>Pratinjau video</strong><span class="local-tag">Draf lokal</span></div><video class="draft-preview" controls playsinline></video><label for="draftCaption">Caption</label><textarea id="draftCaption" maxlength="500" placeholder="Ceritakan sesuatu tentang video ini..."></textarea><div class="draft-meta" id="draftMeta"></div><label for="hostedVideoUrl">Tautan video HTTPS yang sudah di-hosting</label><input id="hostedVideoUrl" type="url" inputmode="url" placeholder="https://contoh.com/video.mp4"><p class="draft-note">File dari HP tetap menjadi draf lokal. Untuk menerbitkan sekarang, tautkan file video yang sudah tersedia online dan bisa diputar publik. SafaSocial belum menerima unggahan file langsung.</p><div class="draft-actions"><button type="button" id="publishVideoBtn">Publikasikan tautan video</button><button type="button" id="saveDraftBtn" class="secondary-btn">Simpan draf di HP</button><button type="button" id="cancelDraftBtn" class="secondary-btn">Batal</button></div><p class="draft-note" id="publishStatus"></p><div class="saved-drafts"><strong>Draf tersimpan</strong><div id="draftList"></div></div>';
+draftPanel.innerHTML='<div class="draft-heading"><strong>Pratinjau video</strong><span class="local-tag">Draf lokal</span></div><video class="draft-preview" controls playsinline></video><label for="draftCaption">Caption</label><textarea id="draftCaption" maxlength="500" placeholder="Ceritakan sesuatu tentang video ini..."></textarea><div class="draft-meta" id="draftMeta"></div><p class="draft-note">Unggah langsung akan aktif setelah bucket R2 dan binding MEDIA dikonfigurasi. Batas jalur unggah langsung: 50 MB. Draf lokal tetap bisa disimpan di HP.</p><div class="draft-actions"><button type="button" id="publishVideoBtn">Upload &amp; publikasikan</button><button type="button" id="saveDraftBtn" class="secondary-btn">Simpan draf di HP</button><button type="button" id="cancelDraftBtn" class="secondary-btn">Batal</button></div><p class="draft-note" id="publishStatus"></p><div class="saved-drafts"><strong>Draf tersimpan</strong><div id="draftList"></div></div>';
 uploadPanel.insertAdjacentElement('afterend',draftPanel);
 const draftVideo=draftPanel.querySelector('.draft-preview');
 const draftCaption=draftPanel.querySelector('#draftCaption');
@@ -19,17 +19,18 @@ async function refreshDrafts(){try{const db=draftDb||await openDraftDb();draftDb
 videoInput.addEventListener('change',e=>{const file=e.target.files?.[0];if(!file)return;if(!file.type.startsWith('video/')){notify('File tidak valid','Pilih file video.');videoInput.value='';return;}if(file.size>500*1024*1024){notify('Video terlalu besar','Untuk draf lokal di HP, pilih video maksimal 500 MB.');videoInput.value='';return;}selectedVideo=file;if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=URL.createObjectURL(file);draftVideo.src=previewUrl;draftCaption.value='';draftMeta.textContent=file.name+' · '+(file.size/1024/1024).toFixed(1)+' MB';draftPanel.hidden=false;draftPanel.scrollIntoView({behavior:'smooth',block:'start'});refreshDrafts();});
 draftPanel.querySelector('#publishVideoBtn').addEventListener('click',async()=>{
  if(!currentUser){setAuthMode('login');authDialog.showModal();return;}
- const urlField=draftPanel.querySelector('#hostedVideoUrl');const status=draftPanel.querySelector('#publishStatus');const button=draftPanel.querySelector('#publishVideoBtn');
- let parsed;try{parsed=new URL(urlField.value.trim());}catch{status.textContent='Masukkan tautan video yang valid.';return;}
- if(parsed.protocol!=='https:'){status.textContent='Tautan harus menggunakan HTTPS.';return;}
- button.disabled=true;button.textContent='Menerbitkan...';status.textContent='Menyimpan informasi video ke database...';
+ const status=draftPanel.querySelector('#publishStatus');const button=draftPanel.querySelector('#publishVideoBtn');
+ if(!selectedVideo){status.textContent='Pilih file video dari HP terlebih dahulu.';return;}
+ if(selectedVideo.size>50*1024*1024){status.textContent='Unggahan langsung dibatasi 50 MB. Video lebih besar tetap dapat disimpan sebagai draf lokal.';return;}
+ const form=new FormData();form.append('video',selectedVideo,selectedVideo.name);form.append('caption',draftCaption.value.trim());
+ button.disabled=true;button.textContent='Mengunggah...';status.textContent='Mengirim video ke penyimpanan SafaSocial...';
  try{
-  const response=await fetch(API_BASE+'/api/videos',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({caption:draftCaption.value.trim(),mediaUrl:parsed.href,visibility:'public'})});
-  const data=await readApiResponse(response);if(!response.ok||!data.ok)throw new Error(data.error||'Publikasi gagal.');
-  status.textContent='Tautan video berhasil diterbitkan ke feed SafaSocial.';notify('Video diterbitkan','Informasi video tersimpan di database dan dapat muncul di feed. File medianya tetap di hosting asal.');
-  await loadFeed(false,'latest');await refreshDrafts();
- }catch(error){status.textContent=error.message||'Publikasi gagal.';}
- finally{button.disabled=false;button.textContent='Publikasikan tautan video';}
+  const response=await fetch(API_BASE+'/api/videos/upload',{method:'POST',body:form});
+  const data=await readApiResponse(response);if(!response.ok||!data.ok)throw new Error(data.error||'Unggahan gagal.');
+  status.textContent='Video berhasil diunggah dan diterbitkan.';notify('Video diterbitkan','Video sudah disimpan di penyimpanan SafaSocial.');
+  selectedVideo=null;videoInput.value='';await loadFeed(false,'latest');await refreshDrafts();
+ }catch(error){status.textContent=error.message||'Unggahan gagal.';}
+ finally{button.disabled=false;button.textContent='Upload & publikasikan';}
 });
 draftPanel.querySelector('#cancelDraftBtn').addEventListener('click',()=>{selectedVideo=null;draftPanel.hidden=true;videoInput.value='';draftVideo.pause();draftVideo.removeAttribute('src');draftVideo.load();if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=null;});
 draftPanel.querySelector('#saveDraftBtn').addEventListener('click',async()=>{if(!selectedVideo)return;const button=draftPanel.querySelector('#saveDraftBtn');button.disabled=true;button.textContent='Menyimpan...';try{await withDraftStore('readwrite',s=>s.put({id:crypto.randomUUID(),name:selectedVideo.name,type:selectedVideo.type,size:selectedVideo.size,caption:draftCaption.value.trim(),createdAt:Date.now(),blob:selectedVideo}));notify('Draf tersimpan','Video tersimpan di browser HP ini. Video belum dipublikasikan.');selectedVideo=null;videoInput.value='';await refreshDrafts();}catch(err){notify('Gagal menyimpan','Penyimpanan perangkat tidak mencukupi atau tidak tersedia.');}finally{button.disabled=false;button.textContent='Simpan draf di HP';}});
