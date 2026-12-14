@@ -243,6 +243,7 @@ export default {async fetch(request,env){
   if(!conversation)return json({ok:false,error:"Percakapan tidak ditemukan."},404);
   const rows=await env.DB.prepare("SELECT m.id,m.body,m.sender_id AS senderId,m.created_at AS createdAt,u.username,u.display_name AS displayName FROM messages m JOIN users u ON u.id=m.sender_id WHERE m.conversation_id=? ORDER BY m.created_at ASC LIMIT 200").bind(conversationId).all();
   await env.DB.prepare("UPDATE messages SET read_at=datetime('now') WHERE conversation_id=? AND sender_id<>? AND read_at IS NULL").bind(conversationId,user.id).run();
+  await env.DB.prepare("UPDATE message_notifications SET is_read=1 WHERE conversation_id=? AND recipient_id=?").bind(conversationId,user.id).run();
   return json({ok:true,items:rows.results||[]});
  }
  return json({ok:false,error:"Not found"},404);
