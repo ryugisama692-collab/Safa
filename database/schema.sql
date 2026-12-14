@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS users (
  display_name TEXT NOT NULL,
  bio TEXT DEFAULT '',
  avatar_key TEXT,
+ is_private INTEGER NOT NULL DEFAULT 0 CHECK(is_private IN (0,1)),
  password_hash TEXT,
  created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
