@@ -85,9 +85,10 @@ export default {async fetch(request,env){
   const q=String(url.searchParams.get("q")||"").trim().replace(/^@/,"").slice(0,40);
   if(q.length<2)return json({ok:true,users:[],videos:[]});
   const pattern="%"+q.replace(/[\\%_]/g,"\\$&")+"%";
+  const viewer=await currentUser(request,env);
   const [users,videos]=await Promise.all([
    env.DB.prepare("SELECT id,username,display_name AS displayName,bio FROM users WHERE username LIKE ? ESCAPE '\\' OR display_name LIKE ? ESCAPE '\\' ORDER BY username LIMIT 12").bind(pattern,pattern).all(),
-   env.DB.prepare("SELECT v.id,v.caption,v.media_key AS mediaUrl,v.created_at AS createdAt,u.username,u.display_name AS displayName,(SELECT COUNT(*) FROM likes l WHERE l.video_id=v.id) AS likeCount FROM videos v JOIN users u ON u.id=v.user_id WHERE v.status='ready' AND v.visibility='public' AND (u.is_private=0 OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id=? AND f.followed_id=u.id)) AND v.caption LIKE ? ESCAPE '\\' ORDER BY v.created_at DESC LIMIT 12").bind(pattern).all()
+   env.DB.prepare("SELECT v.id,v.caption,v.media_key AS mediaUrl,v.created_at AS createdAt,u.username,u.display_name AS displayName,(SELECT COUNT(*) FROM likes l WHERE l.video_id=v.id) AS likeCount FROM videos v JOIN users u ON u.id=v.user_id WHERE v.status='ready' AND v.visibility='public' AND (u.is_private=0 OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id=? AND f.followed_id=u.id)) AND v.caption LIKE ? ESCAPE '\\' ORDER BY v.created_at DESC LIMIT 12").bind(viewer?.id||"",pattern).all()
   ]);
   return json({ok:true,users:users.results||[],videos:videos.results||[]});
  }
@@ -113,7 +114,7 @@ export default {async fetch(request,env){
    const viewer=await currentUser(request,env);if(!viewer)return json({ok:false,error:"Masuk untuk melihat feed Mengikuti."},401);
    result=await env.DB.prepare("SELECT v.id,v.caption,v.media_key AS mediaUrl,v.thumbnail_key AS thumbnailUrl,v.created_at AS createdAt,u.username,u.display_name AS displayName,u.avatar_key AS avatarUrl,(SELECT COUNT(*) FROM likes l WHERE l.video_id=v.id) AS likeCount,(SELECT COUNT(*) FROM comments c WHERE c.video_id=v.id) AS commentCount FROM videos v JOIN users u ON u.id=v.user_id JOIN follows f ON f.followed_id=v.user_id AND f.follower_id=? WHERE v.status='ready' AND v.visibility='public' AND (u.is_private=0 OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id=? AND f.followed_id=u.id)) ORDER BY v.created_at DESC LIMIT ?").bind(viewer.id,limit).all();
   }else{
-   result=await env.DB.prepare("SELECT v.id,v.caption,v.media_key AS mediaUrl,v.thumbnail_key AS thumbnailUrl,v.created_at AS createdAt,u.username,u.display_name AS displayName,u.avatar_key AS avatarUrl,(SELECT COUNT(*) FROM likes l WHERE l.video_id=v.id) AS likeCount,(SELECT COUNT(*) FROM comments c WHERE c.video_id=v.id) AS commentCount FROM videos v JOIN users u ON u.id=v.user_id WHERE v.status='ready' AND v.visibility='public' ORDER BY v.created_at DESC LIMIT ?").bind((await currentUser(request,env))?.id||"",limit).all();
+   result=await env.DB.prepare("SELECT v.id,v.caption,v.media_key AS mediaUrl,v.thumbnail_key AS thumbnailUrl,v.created_at AS createdAt,u.username,u.display_name AS displayName,u.avatar_key AS avatarUrl,(SELECT COUNT(*) FROM likes l WHERE l.video_id=v.id) AS likeCount,(SELECT COUNT(*) FROM comments c WHERE c.video_id=v.id) AS commentCount FROM videos v JOIN users u ON u.id=v.user_id WHERE v.status='ready' AND v.visibility='public' AND (u.is_private=0 OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id=? AND f.followed_id=u.id)) ORDER BY v.created_at DESC LIMIT ?").bind((await currentUser(request,env))?.id||"",limit).all();
   }
   return json({ok:true,items:result.results||[],count:(result.results||[]).length});
  }catch{return json({ok:false,error:"Feed gagal dibaca dari database."},500);}}
