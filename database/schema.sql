@@ -49,3 +49,16 @@ CREATE INDEX IF NOT EXISTS idx_videos_feed ON videos(status, visibility, created
 CREATE INDEX IF NOT EXISTS idx_videos_user ON videos(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
 CREATE INDEX IF NOT EXISTS idx_sessions_expiry ON sessions(expires_at);
+
+
+CREATE TABLE IF NOT EXISTS notifications (
+ id TEXT PRIMARY KEY,
+ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ actor_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ type TEXT NOT NULL CHECK(type IN ('like','comment','follow')),
+ entity_id TEXT,
+ message TEXT NOT NULL,
+ is_read INTEGER NOT NULL DEFAULT 0 CHECK(is_read IN (0,1)),
+ created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, created_at DESC);
