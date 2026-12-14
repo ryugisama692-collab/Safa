@@ -19,7 +19,8 @@ export default {async fetch(request,env){
  if(request.method==="GET"&&(url.pathname==="/"||url.pathname==="/index.html"))return new Response(HTML,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-cache"}});
  if(request.method==="GET"&&url.pathname==="/style.css")return new Response(CSS,{headers:{"content-type":"text/css; charset=utf-8","cache-control":"no-store"}});
  if(request.method==="GET"&&url.pathname==="/app.js")return new Response(JS,{headers:{"content-type":"text/javascript; charset=utf-8","cache-control":"no-store"}});
- if(url.pathname==="/health"&&request.method==="GET")return json({ok:true,service:"SafaSocial",status:"online",stage:"accounts-login",databaseConfigured:Boolean(env.DB)});
+ if(url.pathname==="/health"&&request.method==="GET")return json({ok:true,service:"SafaSocial",status:"online",stage:"accounts-login",databaseConfigured:Boolean(env.DB),mediaStorageConfigured:Boolean(env.MEDIA)});
+ if(url.pathname.startsWith("/media/")&&request.method==="GET"){if(!env.MEDIA)return json({ok:false,error:"Penyimpanan media belum dikonfigurasi."},503);const key=url.pathname.slice(7);if(!/^[a-f0-9-]{36}$/.test(key))return json({ok:false,error:"Media tidak ditemukan."},404);const object=await env.MEDIA.get(key);if(!object)return json({ok:false,error:"Media tidak ditemukan."},404);const headers=new Headers({"content-type":object.httpMetadata?.contentType||"video/mp4","cache-control":"public, max-age=86400","accept-ranges":"bytes"});object.writeHttpMetadata(headers);return new Response(object.body,{headers});}
  if(!env.DB&&url.pathname.startsWith("/api/"))return json({ok:false,error:"Database belum tersedia."},503);
  if(url.pathname==="/api/auth/register"&&request.method==="POST"){
   try{const body=await request.json();const username=String(body.username||"").trim().toLowerCase();const displayName=String(body.displayName||username).trim();const password=String(body.password||"");if(!/^[a-z0-9_]{3,20}$/.test(username))return json({ok:false,error:"Username harus 3–20 karakter: huruf kecil, angka, atau garis bawah."},400);if(displayName.length<1||displayName.length>40)return json({ok:false,error:"Nama tampilan maksimal 40 karakter."},400);if(password.length<8||password.length>128)return json({ok:false,error:"Password harus 8–128 karakter."},400);const exists=await env.DB.prepare("SELECT id FROM users WHERE username=?").bind(username).first();if(exists)return json({ok:false,error:"Username sudah digunakan."},409);const id=crypto.randomUUID();const passwordHash=await makePasswordHash(password);await env.DB.prepare("INSERT INTO users (id,username,display_name,password_hash) VALUES (?,?,?,?)").bind(id,username,displayName,passwordHash).run();const token=randomToken();await env.DB.prepare("INSERT INTO sessions (token_hash,user_id,expires_at) VALUES (?,?,datetime('now', '+30 days'))").bind(await sha256(token),id).run();return json({ok:true,user:{id,username,displayName,bio:""}},201,{"set-cookie":sessionCookie(token)});}catch(e){const diagnosticId=crypto.randomUUID();const raw=String(e&&e.message||e||"Unknown error");const detail=raw.replace(/[\\r\\n\\t]+/g," ").slice(0,240);console.error("[SafaSocial][REGISTER]",diagnosticId,e&&e.name,detail);let code="REGISTER_INTERNAL_ERROR";let message="Server gagal menyelesaikan pendaftaran.";if(/no such table/i.test(raw)){code="DATABASE_TABLE_MISSING";message="Tabel database yang dibutuhkan belum tersedia.";}else if(/no such column/i.test(raw)){code="DATABASE_COLUMN_MISSING";message="Struktur kolom database belum sesuai dengan kode aplikasi.";}else if(/unique constraint/i.test(raw)){code="USERNAME_ALREADY_EXISTS";message="Username sudah digunakan.";}else if(/foreign key constraint/i.test(raw)){code="DATABASE_RELATION_ERROR";message="Relasi data database tidak sesuai.";}else if(/database is locked|busy/i.test(raw)){code="DATABASE_BUSY";message="Database sedang sibuk. Coba lagi beberapa saat.";}else if(e instanceof SyntaxError){code="INVALID_JSON";message="Format data pendaftaran tidak valid.";}return json({ok:false,error:message,code,detail,diagnosticId},500);}
@@ -171,6 +172,22 @@ export default {async fetch(request,env){
    env.DB.prepare("SELECT COUNT(*) AS total FROM videos WHERE user_id=? AND status='ready' AND visibility='public' AND created_at>=datetime('now','-30 days')").bind(user.id).first()
   ]);
   return json({ok:true,stats:{videos:videos?.total||0,likes:likes?.total||0,comments:comments?.total||0,followers:followers?.total||0,recentVideos:recent?.total||0,periodDays:30}});
+ }
+ if(url.pathname==="/api/videos/upload"&&request.method==="POST"){
+  const user=await currentUser(request,env);if(!user)return json({ok:false,error:"Masuk terlebih dahulu untuk mengunggah video."},401);
+  if(!env.MEDIA)return json({ok:false,error:"Penyimpanan media belum aktif. Bucket R2 dan binding MEDIA belum tersedia; video belum diunggah."},503);
+  const declared=Number(request.headers.get("content-length")||0);if(declared>50*1024*1024)return json({ok:false,error:"Ukuran unggahan maksimal 50 MB untuk jalur unggah langsung ini."},413);
+  let form;try{form=await request.formData();}catch{return json({ok:false,error:"Form unggahan tidak valid."},400);}
+  const file=form.get("video");const caption=String(form.get("caption")||"").trim();
+  if(!(file instanceof File)||!file.type.startsWith("video/"))return json({ok:false,error:"Pilih file video terlebih dahulu."},400);
+  if(file.size===0||file.size>50*1024*1024)return json({ok:false,error:"Ukuran video harus antara 1 byte dan 50 MB."},413);
+  if(caption.length>500)return json({ok:false,error:"Caption maksimal 500 karakter."},400);
+  const id=crypto.randomUUID();const key=id;
+  try{
+   await env.MEDIA.put(key,file.stream(),{httpMetadata:{contentType:file.type,cacheControl:"public, max-age=86400"},customMetadata:{ownerId:user.id,originalName:String(file.name||"video").slice(0,120)}});
+   await env.DB.prepare("INSERT INTO videos (id,user_id,caption,media_key,visibility,status) VALUES (?,?,?,?, 'public','ready')").bind(id,user.id,caption,"/media/"+key).run();
+   return json({ok:true,video:{id,caption,mediaUrl:"/media/"+key,status:"ready"}},201);
+  }catch(error){try{await env.MEDIA.delete(key);}catch{}console.error("[SafaSocial][MEDIA_UPLOAD]",error);return json({ok:false,error:"Video gagal disimpan. Coba lagi nanti."},500);}
  }
  if(url.pathname==="/api/videos"&&request.method==="POST"){
   const user=await currentUser(request,env);if(!user)return json({ok:false,error:"Masuk terlebih dahulu untuk mempublikasikan video."},401);
