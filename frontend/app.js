@@ -331,20 +331,20 @@ async function openConversation(id,displayName,username){
 document.getElementById('inboxBtn').addEventListener('click',()=>{if(!currentUser){setAuthMode('login');authDialog.showModal();return;}inboxDialog.showModal();loadConversations();});
 document.getElementById('closeInbox').addEventListener('click',()=>inboxDialog.close());
 document.getElementById('newMessageForm').addEventListener('submit',async event=>{
- event.preventDefault();if(!currentUser){setAuthMode('login');authDialog.showModal();return;}
+ event.preventDefault();const form=event.currentTarget;if(!currentUser){setAuthMode('login');authDialog.showModal();return;}
  const username=document.getElementById('messageUsername').value.trim();const body=document.getElementById('newMessageText').value.trim();const button=event.currentTarget.querySelector('button');button.disabled=true;
  try{
   const response=await fetch(API_BASE+'/api/messages/conversations',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({username,body})});const data=await readApiResponse(response);if(!response.ok||!data.ok)throw new Error(data.error||'Pesan gagal dikirim.');
-  event.currentTarget.reset();await loadConversations();const item=data;const targetName=username;await openConversation(data.conversationId,targetName,username);
+  form.reset();await loadConversations();await openConversation(data.conversationId,username,username);
  }catch(error){notify('Pesan gagal dikirim',error.message||'Coba lagi.');}
  finally{button.disabled=false;}
 });
 chatForm.addEventListener('submit',async event=>{
  event.preventDefault();if(!activeConversationId)return;const body=chatInput.value.trim();if(!body)return;const button=chatForm.querySelector('button');button.disabled=true;
  try{
-  const response=await fetch(API_BASE+'/api/messages/conversations',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({username:document.getElementById('chatHeader').textContent.match(/@([a-z0-9_]+)/i)?.[1]||'',body})});
+  const response=await fetch(API_BASE+'/api/messages/conversations/'+encodeURIComponent(activeConversationId)+'/messages',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({body})});
   const data=await readApiResponse(response);if(!response.ok||!data.ok)throw new Error(data.error||'Pesan gagal dikirim.');
-  chatInput.value='';await loadConversations();await openConversation(data.conversationId,document.getElementById('chatHeader').textContent.split(' (@')[0],document.getElementById('chatHeader').textContent.match(/@([a-z0-9_]+)/i)?.[1]||'');
+  chatInput.value='';await loadConversations();const username=document.getElementById('chatHeader').textContent.match(/@([a-z0-9_]+)/i)?.[1]||'';const name=document.getElementById('chatHeader').textContent.split(' (@')[0];await openConversation(activeConversationId,name,username);
  }catch(error){notify('Pesan gagal dikirim',error.message||'Coba lagi.');}
  finally{button.disabled=false;}
 });
