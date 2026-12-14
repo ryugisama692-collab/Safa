@@ -196,8 +196,8 @@ export default {async fetch(request,env){
  if(presenceParts.length===6&&presenceParts[1]==="api"&&presenceParts[2]==="messages"&&presenceParts[3]==="conversations"&&presenceParts[5]==="presence"&&request.method==="GET"){
   const user=await currentUser(request,env);if(!user)return json({ok:false,error:"Masuk terlebih dahulu."},401);
   const c=await env.DB.prepare("SELECT user_a,user_b FROM conversations WHERE id=? AND (user_a=? OR user_b=?)").bind(presenceParts[4],user.id,user.id).first();if(!c)return json({ok:false,error:"Percakapan tidak ditemukan."},404);
-  const other=c.user_a===user.id?c.user_b:c.user_a;const row=await env.DB.prepare("SELECT last_seen FROM user_presence WHERE user_id=?").bind(other).first();
-  return json({ok:true,isOnline:Boolean(row&&row.last_seen>datetime('now','-90 seconds')),lastSeen:row?.last_seen||null});
+  const other=c.user_a===user.id?c.user_b:c.user_a;const row=await env.DB.prepare("SELECT last_seen,(last_seen>datetime('now','-90 seconds')) AS isOnline FROM user_presence WHERE user_id=?").bind(other).first();
+  return json({ok:true,isOnline:Boolean(row&&row.isOnline),lastSeen:row?.last_seen||null});
  }
  const conversationsRoute=url.pathname.match(/^\/api\/messages\/conversations(?:\/([a-f0-9-]+)\/messages)?$/i);
  if(conversationsRoute&&request.method==="GET"&&!conversationsRoute[1]){
