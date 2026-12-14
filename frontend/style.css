@@ -34,3 +34,6 @@
 .request-accept{background:var(--pink);color:white}
 .request-actions button:not(.request-accept){background:#292938;color:#eee}
 .request-actions button:disabled{opacity:.5}
+
+.avatar-select{width:100%;margin:7px 0 14px;padding:12px;border:1px solid #39394c;border-radius:10px;background:#0b0b13;color:#fff;font:inherit}
+.profile-avatar{font-family:system-ui,sans-serif}
