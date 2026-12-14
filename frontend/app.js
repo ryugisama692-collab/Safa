@@ -145,6 +145,32 @@ loadFeed();
 
 const profileDialog=document.getElementById('profileDialog');
 const profileFollow=document.getElementById('profileFollow');
+const profileTabs=document.getElementById('profileTabs');
+const profileVideoGrid=document.getElementById('profileVideoGrid');
+let activeProfileTab='posts';
+async function loadProfileVideos(type='posts'){
+ if(!viewedProfile)return;
+ activeProfileTab=type;profileVideoGrid.textContent='Memuat video...';
+ profileTabs.querySelectorAll('button').forEach(button=>button.classList.toggle('active',button.dataset.profileTab===type));
+ try{
+  const response=await fetch(API_BASE+'/api/users/'+encodeURIComponent(viewedProfile.username)+'/videos?type='+encodeURIComponent(type));
+  const data=await readApiResponse(response);if(!response.ok||!data.ok)throw new Error(data.error||'Video tidak dapat dimuat.');
+  profileVideoGrid.replaceChildren();
+  if(!data.items.length){const empty=document.createElement('p');empty.className='profile-message profile-empty';empty.textContent=type==='liked'?'Kamu belum menyukai video publik.':'Belum ada video yang dipublikasikan.';profileVideoGrid.append(empty);return;}
+  data.items.forEach(video=>{
+   const item=document.createElement('button');item.type='button';item.className='profile-video-item';
+   const thumb=document.createElement('div');thumb.className='profile-video-thumb';
+   if(video.thumbnailUrl){const image=document.createElement('img');image.src=video.thumbnailUrl;image.alt='Thumbnail video';thumb.append(image);}else{const play=document.createElement('span');play.textContent='▶';thumb.append(play);}
+   const caption=document.createElement('span');caption.className='profile-video-caption';caption.textContent=video.caption||'Video tanpa caption';
+   const likes=document.createElement('small');likes.textContent='♥ '+(video.likeCount||0);
+   item.append(thumb,caption,likes);
+   item.addEventListener('click',()=>{profileDialog.close();notify('Video dipilih','Buka feed untuk menonton video ini.');});
+   profileVideoGrid.append(item);
+  });
+ }catch(error){profileVideoGrid.textContent=error.message||'Gagal memuat video.';}
+}
+profileTabs.addEventListener('click',event=>{const button=event.target.closest('button[data-profile-tab]');if(button)loadProfileVideos(button.dataset.profileTab);});
+
 let viewedProfile=null;
 document.getElementById('closeProfile').addEventListener('click',()=>profileDialog.close());
 document.getElementById('profileBtn').addEventListener('click',async()=>{
@@ -171,6 +197,8 @@ async function showProfile(username){
   profileFollow.hidden=viewedProfile.isOwnProfile;
   profileFollow.textContent=viewedProfile.isFollowing?'Mengikuti':(viewedProfile.isFollowRequestPending?'Diminta':'Ikuti');
   profileEditForm.hidden=!viewedProfile.isOwnProfile;
+  profileTabs.hidden=!viewedProfile.isOwnProfile;
+  await loadProfileVideos('posts');
   document.getElementById('editDisplayName').value=viewedProfile.displayName||'';
   document.getElementById('editBio').value=viewedProfile.bio||'';
   document.getElementById('editAvatar').value=viewedProfile.avatarKey||'';
