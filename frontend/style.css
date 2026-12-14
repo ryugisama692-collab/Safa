@@ -84,3 +84,5 @@
 @media(max-width:520px){.new-message-form{grid-template-columns:1fr 1fr}.new-message-form button{grid-column:1/-1;padding:10px}.inbox-layout{grid-template-columns:1fr}.conversation-list{max-height:130px}.chat-messages{min-height:180px}}
 
 .chat-presence{padding:3px 10px;font-size:10px;color:#9be5b3;background:#171722}.typing-indicator{min-height:18px;padding:0 10px;font-size:10px;color:#ff9ab9;background:#0d0d14}.message-alert-count{position:absolute;top:1px;right:22%;min-width:16px;height:16px;padding:1px 4px;border-radius:20px;background:#ff477e;color:#fff;font-size:9px;line-height:14px}#inboxBtn{position:relative}
+
+.creator-stats{margin:18px 0;padding:14px;border:1px solid #34343f;border-radius:16px;background:#15151d}.creator-stats h3{margin:0 0 12px;font-size:15px}.creator-stats-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.creator-stats-grid div{display:flex;flex-direction:column;gap:4px;padding:10px 6px;border-radius:12px;background:#20202a;text-align:center}.creator-stats-grid strong{font-size:20px}.creator-stats-grid small,.creator-stats p{color:#a6a6b4;font-size:11px}.creator-stats p{margin:10px 0 0;line-height:1.5}
