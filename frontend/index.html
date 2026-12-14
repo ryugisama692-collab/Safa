@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#08080d">
+  <meta name="description" content="SafaSocial — temukan video, cerita, dan kreator baru.">
+  <title>SafaSocial</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="#" aria-label="SafaSocial beranda"><span class="brand-mark">S</span> SafaSocial</a><button class="icon-button" id="searchBtn" aria-label="Cari">⌕</button></header>
+  <main>
+    <nav class="feed-tabs" aria-label="Pilihan feed"><button class="active">Untukmu</button><button>Mengikuti</button><button>Terbaru</button></nav>
+    <section id="feed" class="feed" aria-live="polite">
+      <article class="video-card">
+        <div class="video-stage sample-stage"><div class="sample-art"><span class="sample-orbit"></span><strong>SAFA<br>SOCIAL</strong><small>Temukan ceritamu.</small></div><span class="demo-label">CONTOH TAMPILAN</span></div>
+        <div class="video-info"><div><strong>@safasocial</strong><p>Selamat datang di SafaSocial ✨ Ruang baru untuk video dan kreativitas.</p><span class="sound-label">♪ Suara asli — SafaSocial</span></div></div>
+        <div class="actions"><button class="action like-btn" aria-label="Suka" aria-pressed="false"><span>♡</span><small>0</small></button><button class="action comment-btn" aria-label="Komentar"><span>◯</span><small>0</small></button><button class="action share-btn" aria-label="Bagikan"><span>↗</span><small>Bagikan</small></button></div>
+      </article>
+    </section>
+    <section class="upload-panel"><div><strong>Mulai jadi kreator</strong><p>Pilih video dari perangkat untuk melihat pratinjau.</p></div><label class="upload-button" for="videoInput">＋ Upload video</label><input id="videoInput" type="file" accept="video/*" hidden></section>
+  </main>
+  <nav class="bottom-nav" aria-label="Navigasi utama"><a class="selected" href="#"><span>⌂</span><small>Beranda</small></a><button id="discoverBtn"><span>⌕</span><small>Jelajah</small></button><label for="videoInput" class="create-nav"><span>＋</span><small>Buat</small></label><button id="inboxBtn"><span>♡</span><small>Aktivitas</small></button><button id="profileBtn"><span>◉</span><small>Profil</small></button></nav>
+  <dialog id="messageDialog"><div class="dialog-content"><button class="dialog-close" id="closeDialog">×</button><h2 id="dialogTitle">SafaSocial</h2><p id="dialogText"></p></div></dialog>
+  <script src="./app.js"></script>
+</body>
+</html>
