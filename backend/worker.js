@@ -12,6 +12,7 @@ function cookieToken(request){const pair=(request.headers.get("Cookie")||"").spl
 const sessionCookie=token=>COOKIE+"="+encodeURIComponent(token)+"; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age="+SESSION_SECONDS;
 const clearCookie=()=>COOKIE+"=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0";
 const publicUser=row=>({id:row.id,username:row.username,displayName:row.display_name,bio:row.bio||"",createdAt:row.created_at});
+async function addNotification(env,{recipientId,actorId,type,entityId=null,message}){if(!recipientId||recipientId===actorId)return;await env.DB.prepare("INSERT INTO notifications (id,user_id,actor_id,type,entity_id,message) VALUES (?,?,?,?,?,?)").bind(crypto.randomUUID(),recipientId,actorId,type,entityId,message).run();}
 async function currentUser(request,env){const token=cookieToken(request);if(!token)return null;const tokenHash=await sha256(token);const row=await env.DB.prepare("SELECT u.id,u.username,u.display_name,u.bio,u.created_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>datetime('now')").bind(tokenHash).first();return row?publicUser(row):null;}
 export default {async fetch(request,env){
  const url=new URL(request.url);
@@ -27,6 +28,20 @@ export default {async fetch(request,env){
   try{const body=await request.json();const username=String(body.username||"").trim().toLowerCase();const password=String(body.password||"");const row=await env.DB.prepare("SELECT id,username,display_name,bio,created_at,password_hash FROM users WHERE username=?").bind(username).first();if(!row||!row.password_hash||!(await verifyPassword(password,row.password_hash)))return json({ok:false,error:"Username atau password salah."},401);const token=randomToken();await env.DB.prepare("INSERT INTO sessions (token_hash,user_id,expires_at) VALUES (?,?,datetime('now', '+30 days'))").bind(await sha256(token),row.id).run();return json({ok:true,user:publicUser(row)},200,{"set-cookie":sessionCookie(token)});}catch(e){return json({ok:false,error:"Login gagal. Coba lagi."},500);}
  }
  if(url.pathname==="/api/me"&&request.method==="GET"){try{const user=await currentUser(request,env);return user?json({ok:true,user}):json({ok:false,error:"Belum masuk."},401);}catch{return json({ok:false,error:"Tidak dapat memeriksa sesi."},500);}}
+ if(url.pathname==="/api/me/profile"&&request.method==="PATCH"){
+  const user=await currentUser(request,env);if(!user)return json({ok:false,error:"Masuk terlebih dahulu."},401);
+  let body;try{body=await request.json();}catch{return json({ok:false,error:"Format profil tidak valid."},400);}
+  const displayName=String(body.displayName??"").trim();const bio=String(body.bio??"").trim();
+  if(displayName.length<1||displayName.length>40)return json({ok:false,error:"Nama tampilan harus 1–40 karakter."},400);
+  if(bio.length>160)return json({ok:false,error:"Bio maksimal 160 karakter."},400);
+  await env.DB.prepare("UPDATE users SET display_name=?,bio=? WHERE id=?").bind(displayName,bio,user.id).run();
+  return json({ok:true,user:{...user,displayName,bio}});
+ }
+ if(url.pathname==="/api/notifications"&&request.method==="GET"){
+  const user=await currentUser(request,env);if(!user)return json({ok:false,error:"Masuk untuk melihat aktivitas."},401);
+  const result=await env.DB.prepare("SELECT n.id,n.type,n.entity_id AS entityId,n.message,n.is_read AS isRead,n.created_at AS createdAt,u.username,u.display_name AS displayName FROM notifications n JOIN users u ON u.id=n.actor_id WHERE n.user_id=? ORDER BY n.created_at DESC LIMIT 50").bind(user.id).all();
+  return json({ok:true,items:result.results||[]});
+ }
  if(url.pathname==="/api/auth/logout"&&request.method==="POST"){try{const token=cookieToken(request);if(token)await env.DB.prepare("DELETE FROM sessions WHERE token_hash=?").bind(await sha256(token)).run();return json({ok:true},200,{"set-cookie":clearCookie()});}catch{return json({ok:false,error:"Logout gagal."},500);}}
  // Social interactions: likes, comments, and follows.
  const likeRoute=url.pathname.match(/^\/api\/videos\/([a-f0-9-]+)\/like$/i);
@@ -36,6 +51,7 @@ export default {async fetch(request,env){
   const existing=await env.DB.prepare("SELECT 1 FROM likes WHERE user_id=? AND video_id=?").bind(user.id,videoId).first();
   if(existing)await env.DB.prepare("DELETE FROM likes WHERE user_id=? AND video_id=?").bind(user.id,videoId).run();else await env.DB.prepare("INSERT OR IGNORE INTO likes (user_id,video_id) VALUES (?,?)").bind(user.id,videoId).run();
   const count=await env.DB.prepare("SELECT COUNT(*) AS total FROM likes WHERE video_id=?").bind(videoId).first();
+  if(!existing){const owner=await env.DB.prepare("SELECT user_id FROM videos WHERE id=?").bind(videoId).first();if(owner)await addNotification(env,{recipientId:owner.user_id,actorId:user.id,type:"like",entityId:videoId,message:"menyukai video kamu"});}
   return json({ok:true,liked:!existing,likeCount:count?.total||0});
  }
  const commentsRoute=url.pathname.match(/^\/api\/videos\/([a-f0-9-]+)\/comments$/i);
@@ -50,6 +66,7 @@ export default {async fetch(request,env){
   let body;try{body=await request.json();}catch{return json({ok:false,error:"Format komentar tidak valid."},400);}
   const comment=String(body.body||"").trim();if(!comment||comment.length>1000)return json({ok:false,error:"Komentar harus 1–1000 karakter."},400);
   const id=crypto.randomUUID();await env.DB.prepare("INSERT INTO comments (id,user_id,video_id,body) VALUES (?,?,?,?)").bind(id,user.id,videoId,comment).run();
+  const owner=await env.DB.prepare("SELECT user_id FROM videos WHERE id=?").bind(videoId).first();if(owner)await addNotification(env,{recipientId:owner.user_id,actorId:user.id,type:"comment",entityId:videoId,message:"mengomentari video kamu"});
   return json({ok:true,comment:{id,body:comment,username:user.username,displayName:user.displayName}},201);
  }
  const followRoute=url.pathname.match(/^\/api\/users\/([a-f0-9-]+)\/follow$/i);
@@ -59,13 +76,14 @@ export default {async fetch(request,env){
   const target=await env.DB.prepare("SELECT id FROM users WHERE id=?").bind(targetId).first();if(!target)return json({ok:false,error:"Pengguna tidak ditemukan."},404);
   if(request.method==="POST")await env.DB.prepare("INSERT OR IGNORE INTO follows (follower_id,followed_id) VALUES (?,?)").bind(user.id,targetId).run();
   else await env.DB.prepare("DELETE FROM follows WHERE follower_id=? AND followed_id=?").bind(user.id,targetId).run();
+  if(request.method==="POST")await addNotification(env,{recipientId:targetId,actorId:user.id,type:"follow",message:"mulai mengikuti kamu"});
   const count=await env.DB.prepare("SELECT COUNT(*) AS total FROM follows WHERE followed_id=?").bind(targetId).first();
   return json({ok:true,following:request.method==="POST",followerCount:count?.total||0});
  }
  if(url.pathname==="/api/search"&&request.method==="GET"){
   const q=String(url.searchParams.get("q")||"").trim().replace(/^@/,"").slice(0,40);
   if(q.length<2)return json({ok:true,users:[],videos:[]});
-  const pattern="%"+q.replace(/[\\%_]/g,"\\ const profileRoute=url.pathname.match(/^\/api\/users\/")+"%";
+  const pattern="%"+q.replace(/[\\%_]/g,"\\$&")+"%";
   const [users,videos]=await Promise.all([
    env.DB.prepare("SELECT id,username,display_name AS displayName,bio FROM users WHERE username LIKE ? ESCAPE '\\' OR display_name LIKE ? ESCAPE '\\' ORDER BY username LIMIT 12").bind(pattern,pattern).all(),
    env.DB.prepare("SELECT v.id,v.caption,v.media_key AS mediaUrl,v.created_at AS createdAt,u.username,u.display_name AS displayName,(SELECT COUNT(*) FROM likes l WHERE l.video_id=v.id) AS likeCount FROM videos v JOIN users u ON u.id=v.user_id WHERE v.status='ready' AND v.visibility='public' AND v.caption LIKE ? ESCAPE '\\' ORDER BY v.created_at DESC LIMIT 12").bind(pattern).all()
