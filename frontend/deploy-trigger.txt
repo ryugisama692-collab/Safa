@@ -1,0 +1,1 @@
+SafaSocial deployment trigger file. Safe to keep; it has no application runtime effect.
