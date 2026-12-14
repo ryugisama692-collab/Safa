@@ -82,3 +82,5 @@
 .chat-form input{flex:1}
 .chat-form button{padding:0 12px}
 @media(max-width:520px){.new-message-form{grid-template-columns:1fr 1fr}.new-message-form button{grid-column:1/-1;padding:10px}.inbox-layout{grid-template-columns:1fr}.conversation-list{max-height:130px}.chat-messages{min-height:180px}}
+
+.chat-presence{padding:3px 10px;font-size:10px;color:#9be5b3;background:#171722}.typing-indicator{min-height:18px;padding:0 10px;font-size:10px;color:#ff9ab9;background:#0d0d14}.message-alert-count{position:absolute;top:1px;right:22%;min-width:16px;height:16px;padding:1px 4px;border-radius:20px;background:#ff477e;color:#fff;font-size:9px;line-height:14px}#inboxBtn{position:relative}
