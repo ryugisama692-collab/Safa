@@ -13,3 +13,13 @@
 .notification-item strong{font-size:13px}
 .notification-item p{margin:4px 0;font-size:13px;color:#ddd}
 .notification-item small{font-size:10px;color:var(--muted)}
+
+.settings-content{text-align:left}
+.settings-content h2{text-align:center}
+.setting-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 0;border-bottom:1px solid #30303f}
+.setting-row span{display:grid;gap:5px}
+.setting-row strong{font-size:14px}
+.setting-row small{font-size:11px;color:var(--muted);line-height:1.45}
+.setting-row input{width:20px;height:20px;accent-color:var(--pink);flex:none}
+.settings-content #settingsForm>.profile-follow{width:100%;margin-top:16px}
+.settings-content .secondary-btn{width:100%;margin-top:14px}
