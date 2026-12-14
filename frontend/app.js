@@ -115,9 +115,9 @@ async function loadFeed(following=false,sort='popular'){
   data.items.forEach(video=>{
    const card=document.createElement('article');card.className='video-card';
    const stage=document.createElement('div');stage.className='video-stage real-video-stage';
-   const player=document.createElement('video');player.className='feed-video';player.controls=true;player.playsInline=true;player.preload='metadata';player.src=video.mediaUrl;
+   const player=document.createElement('video');player.className='feed-video';player.controls=true;player.playsInline=true;player.preload='metadata';player.dataset.src=video.mediaUrl;
    if(video.thumbnailUrl)player.poster=video.thumbnailUrl;
-   stage.append(player);
+   stage.append(player);if(feedVideoObserver)feedVideoObserver.observe(player);else player.src=player.dataset.src;
    const info=document.createElement('div');info.className='video-info';
    const author=document.createElement('button');author.type='button';author.className='video-author';author.textContent='@'+video.username;author.addEventListener('click',()=>showProfile(video.username));
    const caption=document.createElement('p');caption.textContent=video.caption||'';
@@ -136,7 +136,7 @@ async function loadFeed(following=false,sort='popular'){
   });
  }catch(error){feed.replaceChildren();const empty=document.createElement('div');empty.className='feed-empty';empty.textContent=error.message||'Feed gagal dimuat.';feed.append(empty);}
 }
-const commentDialog=document.getElementById('commentDialog');
+const feedVideoObserver=('IntersectionObserver' in window)?new IntersectionObserver(entries=>entries.forEach(entry=>{if(entry.isIntersecting){const video=entry.target;if(!video.src&&video.dataset.src)video.src=video.dataset.src;feedVideoObserver.unobserve(video);}}),{rootMargin:'320px 0px'}):null;\nconst commentDialog=document.getElementById('commentDialog');
 const commentList=document.getElementById('commentList');
 const commentForm=document.getElementById('commentForm');
 let activeCommentVideo=null;
@@ -309,7 +309,7 @@ document.getElementById('inboxBtn').addEventListener('click',async()=>{
  }catch(error){notificationList.textContent=error.message||'Aktivitas gagal dimuat.';}
 });
 document.getElementById('closeNotifications').addEventListener('click',()=>notificationsDialog.close());
-const inboxDialog=document.getElementById('inboxDialog');
+const inboxDialog=document.getElementById('inboxDialog');\nconst createDialog=document.getElementById('createDialog');\ndocument.getElementById('createBtn').addEventListener('click',()=>{createDialog.showModal();refreshDrafts();});\ndocument.getElementById('closeCreate').addEventListener('click',()=>createDialog.close());
 const conversationList=document.getElementById('conversationList');
 const chatMessages=document.getElementById('chatMessages');
 const chatHeader=document.getElementById('chatHeader');
@@ -347,7 +347,7 @@ async function openConversation(id,displayName,username){
   chatMessages.scrollTop=chatMessages.scrollHeight;
  }catch(error){chatMessages.textContent=error.message||'Pesan gagal dimuat.';}
 }
-document.getElementById('inboxBtn').addEventListener('click',()=>{if(!currentUser){setAuthMode('login');authDialog.showModal();return;}inboxDialog.showModal();loadConversations();});
+document.getElementById('messagesBtn').addEventListener('click',()=>{if(!currentUser){setAuthMode('login');authDialog.showModal();return;}inboxDialog.showModal();loadConversations();});
 document.getElementById('closeInbox').addEventListener('click',()=>inboxDialog.close());
 document.getElementById('newMessageForm').addEventListener('submit',async event=>{
  event.preventDefault();const form=event.currentTarget;if(!currentUser){setAuthMode('login');authDialog.showModal();return;}
@@ -418,6 +418,6 @@ async function sendPresence(){if(!currentUser)return;try{await fetch(API_BASE+'/
 async function refreshChatIndicators(){if(!activeConversationId)return;try{const pResponse=await fetch(API_BASE+'/api/messages/conversations/'+encodeURIComponent(activeConversationId)+'/presence');const p=await readApiResponse(pResponse);const tResponse=await fetch(API_BASE+'/api/messages/conversations/'+encodeURIComponent(activeConversationId)+'/typing');const t=await readApiResponse(tResponse);document.getElementById('chatPresence').textContent=p.isOnline?'● Online':(p.lastSeen?'○ Terakhir terlihat '+new Date(p.lastSeen+'Z').toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}):'○ Offline');document.getElementById('typingIndicator').textContent=t.typing?t.user.displayName+' sedang mengetik...':'';}catch(error){}}
 async function refreshMessageAlerts(){if(!currentUser)return;try{const response=await fetch(API_BASE+'/api/messages/alerts');const data=await readApiResponse(response);if(!response.ok||!data.ok)return;const count=data.items.filter(item=>!item.isRead).length;const button=document.getElementById('inboxBtn');let badge=button.querySelector('.message-alert-count');if(count){if(!badge){badge=document.createElement('b');badge.className='message-alert-count';button.append(badge);}badge.textContent=String(count);}else if(badge)badge.remove();}catch(error){}}
 chatInput.addEventListener('input',()=>{if(!activeConversationId)return;fetch(API_BASE+'/api/messages/conversations/'+encodeURIComponent(activeConversationId)+'/typing',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({typing:true})}).catch(()=>{});clearTimeout(typingStopTimer);typingStopTimer=setTimeout(()=>fetch(API_BASE+'/api/messages/conversations/'+encodeURIComponent(activeConversationId)+'/typing',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({typing:false})}).catch(()=>{}),1800);});
-document.getElementById('inboxBtn').addEventListener('click',()=>{setTimeout(()=>{refreshMessageAlerts();if(presenceTimer)clearInterval(presenceTimer);presenceTimer=setInterval(()=>{refreshChatIndicators();refreshMessageAlerts();},5000);},100);});
+document.getElementById('messagesBtn').addEventListener('click',()=>{setTimeout(()=>{refreshMessageAlerts();if(presenceTimer)clearInterval(presenceTimer);presenceTimer=setInterval(()=>{refreshChatIndicators();refreshMessageAlerts();},5000);},100);});
 inboxDialog.addEventListener('close',()=>{activeConversationId=null;document.getElementById('typingIndicator').textContent='';if(presenceTimer){clearInterval(presenceTimer);presenceTimer=null;}});
 sendPresence();setInterval(sendPresence,30000);setInterval(refreshMessageAlerts,15000);
