@@ -146,6 +146,8 @@ loadFeed();
 const profileDialog=document.getElementById('profileDialog');
 const profileFollow=document.getElementById('profileFollow');
 const profileTabs=document.getElementById('profileTabs');
+document.getElementById('closeProfileVideoPlayer').addEventListener('click',()=>{const player=document.getElementById('profileVideoPlayer');player.pause();player.removeAttribute('src');player.load();document.getElementById('profileVideoPlayerDialog').close();});
+document.getElementById('profileVideoPlayerDialog').addEventListener('close',()=>{const player=document.getElementById('profileVideoPlayer');player.pause();player.removeAttribute('src');player.load();});
 const profileVideoGrid=document.getElementById('profileVideoGrid');
 let activeProfileTab='posts';
 async function loadProfileVideos(type='posts'){
@@ -164,7 +166,7 @@ async function loadProfileVideos(type='posts'){
    const caption=document.createElement('span');caption.className='profile-video-caption';caption.textContent=video.caption||'Video tanpa caption';
    const likes=document.createElement('small');likes.textContent='♥ '+(video.likeCount||0);
    item.append(thumb,caption,likes);
-   item.addEventListener('click',()=>{profileDialog.close();notify('Video dipilih','Buka feed untuk menonton video ini.');});
+   item.addEventListener('click',()=>{profileDialog.close();const playerDialog=document.getElementById('profileVideoPlayerDialog');const player=document.getElementById('profileVideoPlayer');player.src=video.mediaUrl;document.getElementById('profileVideoCaption').textContent=video.caption||'';playerDialog.showModal();player.play().catch(()=>{});});
    profileVideoGrid.append(item);
   });
  }catch(error){profileVideoGrid.textContent=error.message||'Gagal memuat video.';}
