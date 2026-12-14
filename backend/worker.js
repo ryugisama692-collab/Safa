@@ -1,76 +1,32 @@
-const headers = {
-  "content-type": "application/json; charset=utf-8",
-  "cache-control": "no-store",
-  "access-control-allow-origin": "*",
-  "access-control-allow-methods": "GET,POST,OPTIONS",
-  "access-control-allow-headers": "Content-Type, Authorization"
-};
-
-const json = (data, status = 200) =>
-  new Response(JSON.stringify(data), { status, headers });
-
-export default {
-  async fetch(request, env) {
-    const url = new URL(request.url);
-
-    if (request.method === "OPTIONS") {
-      return new Response(null, { status: 204, headers });
-    }
-
-    if (url.pathname === "/health" && request.method === "GET") {
-      return json({
-        ok: true,
-        service: "SafaSocial API",
-        status: "online",
-        stage: "database-feed",
-        databaseConfigured: Boolean(env.DB)
-      });
-    }
-
-    if (url.pathname === "/api/feed" && request.method === "GET") {
-      if (!env.DB) {
-        return json({ ok: false, error: "Database belum dikonfigurasi." }, 503);
-      }
-
-      const rawLimit = Number(url.searchParams.get("limit") || 10);
-      const limit = Number.isFinite(rawLimit)
-        ? Math.min(20, Math.max(1, Math.floor(rawLimit)))
-        : 10;
-
-      try {
-        const result = await env.DB.prepare(`
-          SELECT
-            v.id,
-            v.caption,
-            v.media_key AS mediaUrl,
-            v.thumbnail_key AS thumbnailUrl,
-            v.created_at AS createdAt,
-            u.username,
-            u.display_name AS displayName,
-            u.avatar_key AS avatarUrl,
-            (SELECT COUNT(*) FROM likes l WHERE l.video_id = v.id) AS likeCount,
-            (SELECT COUNT(*) FROM comments c WHERE c.video_id = v.id) AS commentCount
-          FROM videos v
-          JOIN users u ON u.id = v.user_id
-          WHERE v.status = 'ready' AND v.visibility = 'public'
-          ORDER BY v.created_at DESC
-          LIMIT ?
-        `).bind(limit).all();
-
-        return json({
-          ok: true,
-          items: result.results || [],
-          count: (result.results || []).length
-        });
-      } catch (error) {
-        return json({
-          ok: false,
-          error: "Feed gagal dibaca dari database.",
-          detail: error instanceof Error ? error.message : "Unknown database error"
-        }, 500);
-      }
-    }
-
-    return json({ ok: false, error: "Not found" }, 404);
-  }
-};
+const json=(data,status=200,extraHeaders={})=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store",...extraHeaders}});
+const COOKIE="safa_session";
+const SESSION_SECONDS=60*60*24*30;
+const b64url=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+const randomToken=()=>{const bytes=new Uint8Array(32);crypto.getRandomValues(bytes);return b64url(bytes);};
+const sha256=async value=>b64url(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value)));
+async function hashPassword(password,saltBytes){const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(password),"PBKDF2",false,["deriveBits"]);const bits=await crypto.subtle.deriveBits({name:"PBKDF2",salt:saltBytes,iterations:150000,hash:"SHA-256"},key,256);return b64url(bits);}
+async function makePasswordHash(password){const salt=new Uint8Array(16);crypto.getRandomValues(salt);return "pbkdf2$150000$"+b64url(salt)+"$"+await hashPassword(password,salt);}
+async function verifyPassword(password,stored){try{const parts=stored.split("$");if(parts.length!==4||parts[0]!=="pbkdf2")return false;const salt=Uint8Array.from(atob(parts[2].replace(/-/g,"+").replace(/_/g,"/")+"==".slice((parts[2].length+2)%4)),c=>c.charCodeAt(0));const actual=await hashPassword(password,salt);return actual===parts[3];}catch{return false;}}
+function cookieToken(request){const pair=(request.headers.get("Cookie")||"").split(";").map(v=>v.trim()).find(v=>v.startsWith(COOKIE+"="));return pair?decodeURIComponent(pair.slice(COOKIE.length+1)):"";}
+const sessionCookie=token=>COOKIE+"="+encodeURIComponent(token)+"; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age="+SESSION_SECONDS;
+const clearCookie=()=>COOKIE+"=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0";
+const publicUser=row=>({id:row.id,username:row.username,displayName:row.display_name,bio:row.bio||"",createdAt:row.created_at});
+async function currentUser(request,env){const token=cookieToken(request);if(!token)return null;const tokenHash=await sha256(token);const row=await env.DB.prepare("SELECT u.id,u.username,u.display_name,u.bio,u.created_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>datetime('now')").bind(tokenHash).first();return row?publicUser(row):null;}
+export default {async fetch(request,env){
+ const url=new URL(request.url);
+ if(request.method==="GET"&&(url.pathname==="/"||url.pathname==="/index.html"))return new Response(HTML,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-cache"}});
+ if(request.method==="GET"&&url.pathname==="/style.css")return new Response(CSS,{headers:{"content-type":"text/css; charset=utf-8","cache-control":"public, max-age=300"}});
+ if(request.method==="GET"&&url.pathname==="/app.js")return new Response(JS,{headers:{"content-type":"text/javascript; charset=utf-8","cache-control":"public, max-age=300"}});
+ if(url.pathname==="/health"&&request.method==="GET")return json({ok:true,service:"SafaSocial",status:"online",stage:"accounts-login",databaseConfigured:Boolean(env.DB)});
+ if(!env.DB&&url.pathname.startsWith("/api/"))return json({ok:false,error:"Database belum tersedia."},503);
+ if(url.pathname==="/api/auth/register"&&request.method==="POST"){
+  try{const body=await request.json();const username=String(body.username||"").trim().toLowerCase();const displayName=String(body.displayName||username).trim();const password=String(body.password||"");if(!/^[a-z0-9_]{3,20}$/.test(username))return json({ok:false,error:"Username harus 3–20 karakter: huruf kecil, angka, atau garis bawah."},400);if(displayName.length<1||displayName.length>40)return json({ok:false,error:"Nama tampilan maksimal 40 karakter."},400);if(password.length<8||password.length>128)return json({ok:false,error:"Password harus 8–128 karakter."},400);const exists=await env.DB.prepare("SELECT id FROM users WHERE username=?").bind(username).first();if(exists)return json({ok:false,error:"Username sudah digunakan."},409);const id=crypto.randomUUID();const passwordHash=await makePasswordHash(password);await env.DB.prepare("INSERT INTO users (id,username,display_name,password_hash) VALUES (?,?,?,?)").bind(id,username,displayName,passwordHash).run();const token=randomToken();await env.DB.prepare("INSERT INTO sessions (token_hash,user_id,expires_at) VALUES (?,?,datetime('now', '+30 days'))").bind(await sha256(token),id).run();return json({ok:true,user:{id,username,displayName,bio:""}},201,{"set-cookie":sessionCookie(token)});}catch(e){return json({ok:false,error:"Pendaftaran gagal. Periksa data lalu coba lagi."},500);}
+ }
+ if(url.pathname==="/api/auth/login"&&request.method==="POST"){
+  try{const body=await request.json();const username=String(body.username||"").trim().toLowerCase();const password=String(body.password||"");const row=await env.DB.prepare("SELECT id,username,display_name,bio,created_at,password_hash FROM users WHERE username=?").bind(username).first();if(!row||!row.password_hash||!(await verifyPassword(password,row.password_hash)))return json({ok:false,error:"Username atau password salah."},401);const token=randomToken();await env.DB.prepare("INSERT INTO sessions (token_hash,user_id,expires_at) VALUES (?,?,datetime('now', '+30 days'))").bind(await sha256(token),row.id).run();return json({ok:true,user:publicUser(row)},200,{"set-cookie":sessionCookie(token)});}catch(e){return json({ok:false,error:"Login gagal. Coba lagi."},500);}
+ }
+ if(url.pathname==="/api/me"&&request.method==="GET"){try{const user=await currentUser(request,env);return user?json({ok:true,user}):json({ok:false,error:"Belum masuk."},401);}catch{return json({ok:false,error:"Tidak dapat memeriksa sesi."},500);}}
+ if(url.pathname==="/api/auth/logout"&&request.method==="POST"){try{const token=cookieToken(request);if(token)await env.DB.prepare("DELETE FROM sessions WHERE token_hash=?").bind(await sha256(token)).run();return json({ok:true},200,{"set-cookie":clearCookie()});}catch{return json({ok:false,error:"Logout gagal."},500);}}
+ if(url.pathname==="/api/feed"&&request.method==="GET"){try{const raw=Number(url.searchParams.get("limit")||10);const limit=Number.isFinite(raw)?Math.min(20,Math.max(1,Math.floor(raw))):10;const result=await env.DB.prepare("SELECT v.id,v.caption,v.media_key AS mediaUrl,v.thumbnail_key AS thumbnailUrl,v.created_at AS createdAt,u.username,u.display_name AS displayName,u.avatar_key AS avatarUrl,(SELECT COUNT(*) FROM likes l WHERE l.video_id=v.id) AS likeCount,(SELECT COUNT(*) FROM comments c WHERE c.video_id=v.id) AS commentCount FROM videos v JOIN users u ON u.id=v.user_id WHERE v.status='ready' AND v.visibility='public' ORDER BY v.created_at DESC LIMIT ?").bind(limit).all();return json({ok:true,items:result.results||[],count:(result.results||[]).length});}catch{return json({ok:false,error:"Feed gagal dibaca dari database."},500);}}
+ return json({ok:false,error:"Not found"},404);
+}};
