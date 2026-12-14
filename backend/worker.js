@@ -62,6 +62,16 @@ export default {async fetch(request,env){
   const count=await env.DB.prepare("SELECT COUNT(*) AS total FROM follows WHERE followed_id=?").bind(targetId).first();
   return json({ok:true,following:request.method==="POST",followerCount:count?.total||0});
  }
+ if(url.pathname==="/api/search"&&request.method==="GET"){
+  const q=String(url.searchParams.get("q")||"").trim().replace(/^@/,"").slice(0,40);
+  if(q.length<2)return json({ok:true,users:[],videos:[]});
+  const pattern="%"+q.replace(/[\\%_]/g,"\\ const profileRoute=url.pathname.match(/^\/api\/users\/")+"%";
+  const [users,videos]=await Promise.all([
+   env.DB.prepare("SELECT id,username,display_name AS displayName,bio FROM users WHERE username LIKE ? ESCAPE '\\' OR display_name LIKE ? ESCAPE '\\' ORDER BY username LIMIT 12").bind(pattern,pattern).all(),
+   env.DB.prepare("SELECT v.id,v.caption,v.media_key AS mediaUrl,v.created_at AS createdAt,u.username,u.display_name AS displayName,(SELECT COUNT(*) FROM likes l WHERE l.video_id=v.id) AS likeCount FROM videos v JOIN users u ON u.id=v.user_id WHERE v.status='ready' AND v.visibility='public' AND v.caption LIKE ? ESCAPE '\\' ORDER BY v.created_at DESC LIMIT 12").bind(pattern).all()
+  ]);
+  return json({ok:true,users:users.results||[],videos:videos.results||[]});
+ }
  const profileRoute=url.pathname.match(/^\/api\/users\/([a-z0-9_]{3,20})$/i);
  if(profileRoute&&request.method==="GET"){
   const username=profileRoute[1].toLowerCase();
