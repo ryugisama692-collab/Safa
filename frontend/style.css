@@ -23,3 +23,14 @@
 .setting-row input{width:20px;height:20px;accent-color:var(--pink);flex:none}
 .settings-content #settingsForm>.profile-follow{width:100%;margin-top:16px}
 .settings-content .secondary-btn{width:100%;margin-top:14px}
+
+.request-heading{font-size:14px;margin:22px 0 10px;text-align:left}
+.request-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 0;border-bottom:1px solid #30303f}
+.request-identity{display:grid;gap:4px;min-width:0}
+.request-identity strong{font-size:13px}
+.request-identity small{font-size:11px;color:var(--muted)}
+.request-actions{display:flex;gap:6px;flex:none}
+.request-actions button{border:0;border-radius:8px;padding:8px 10px;font-size:11px;font-weight:700}
+.request-accept{background:var(--pink);color:white}
+.request-actions button:not(.request-accept){background:#292938;color:#eee}
+.request-actions button:disabled{opacity:.5}
