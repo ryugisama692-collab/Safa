@@ -169,7 +169,7 @@ async function showProfile(username){
   document.getElementById('profileFollowing').textContent=viewedProfile.followingCount;
   document.getElementById('profileJoined').textContent='Bergabung '+new Date(viewedProfile.createdAt+'Z').toLocaleDateString('id-ID',{month:'long',year:'numeric'});
   profileFollow.hidden=viewedProfile.isOwnProfile;
-  profileFollow.textContent=viewedProfile.isFollowing?'Mengikuti':'Ikuti';
+  profileFollow.textContent=viewedProfile.isFollowing?'Mengikuti':(viewedProfile.isFollowRequestPending?'Diminta':'Ikuti');
   profileEditForm.hidden=!viewedProfile.isOwnProfile;
   document.getElementById('editDisplayName').value=viewedProfile.displayName||'';
   document.getElementById('editBio').value=viewedProfile.bio||'';
@@ -184,18 +184,48 @@ profileFollow.addEventListener('click',async()=>{
   const data=await readApiResponse(response);
   if(!response.ok||!data.ok)throw new Error(data.error||'Aksi gagal.');
   viewedProfile.isFollowing=data.following;
-  viewedProfile.followerCount=data.followerCount;
-  document.getElementById('profileFollowers').textContent=data.followerCount;
-  profileFollow.textContent=data.following?'Mengikuti':'Ikuti';
+  viewedProfile.isFollowRequestPending=Boolean(data.requestPending);
+  if(data.followerCount!==undefined){viewedProfile.followerCount=data.followerCount;document.getElementById('profileFollowers').textContent=data.followerCount;}
+  profileFollow.textContent=data.following?'Mengikuti':(data.requestPending?'Diminta':'Ikuti');
  }catch(error){notify('Tidak berhasil',error.message||'Coba lagi.');}
  finally{profileFollow.disabled=false;}
 });
 
 const notificationsDialog=document.getElementById('notificationsDialog');
 const notificationList=document.getElementById('notificationList');
+async function loadFollowRequests(){
+ const list=document.getElementById('followRequestList');list.textContent='Memuat permintaan...';
+ try{
+  const response=await fetch(API_BASE+'/api/follow-requests');const data=await readApiResponse(response);
+  if(!response.ok||!data.ok)throw new Error(data.error||'Tidak dapat memuat permintaan.');
+  list.replaceChildren();
+  if(!data.items.length){list.textContent='Belum ada permintaan mengikuti.';return;}
+  data.items.forEach(item=>{
+   const row=document.createElement('div');row.className='request-item';
+   const identity=document.createElement('div');identity.className='request-identity';
+   const name=document.createElement('strong');name.textContent=item.displayName||item.username;
+   const handle=document.createElement('small');handle.textContent='@'+item.username;
+   identity.append(name,handle);
+   const actions=document.createElement('div');actions.className='request-actions';
+   const accept=document.createElement('button');accept.textContent='Terima';accept.className='request-accept';
+   const decline=document.createElement('button');decline.textContent='Tolak';accept.addEventListener('click',()=>decideFollowRequest(item.id,true,row));decline.addEventListener('click',()=>decideFollowRequest(item.id,false,row));
+   actions.append(accept,decline);row.append(identity,actions);list.append(row);
+  });
+ }catch(error){list.textContent=error.message||'Gagal memuat permintaan.';}
+}
+async function decideFollowRequest(id,accept,row){
+ const buttons=row.querySelectorAll('button');buttons.forEach(button=>button.disabled=true);
+ try{
+  const response=await fetch(API_BASE+'/api/follow-requests/'+encodeURIComponent(id),{method:accept?'POST':'DELETE'});
+  const data=await readApiResponse(response);if(!response.ok||!data.ok)throw new Error(data.error||'Aksi gagal.');
+  row.remove();const list=document.getElementById('followRequestList');if(!list.children.length)list.textContent='Belum ada permintaan mengikuti.';
+  notify(accept?'Permintaan diterima':'Permintaan ditolak',accept?'Pengguna sekarang mengikuti akunmu.':'Permintaan telah dihapus.');
+ }catch(error){buttons.forEach(button=>button.disabled=false);notify('Tidak berhasil',error.message||'Coba lagi.');}
+}
+
 document.getElementById('inboxBtn').addEventListener('click',async()=>{
  if(!currentUser){setAuthMode('login');authDialog.showModal();return;}
- notificationsDialog.showModal();notificationList.textContent='Memuat aktivitas...';
+ notificationsDialog.showModal();notificationList.textContent='Memuat aktivitas...';loadFollowRequests();
  try{
   const response=await fetch(API_BASE+'/api/notifications');
   const data=await readApiResponse(response);
