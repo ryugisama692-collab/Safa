@@ -38,6 +38,25 @@ export default {async fetch(request,env){
   await env.DB.prepare("UPDATE users SET display_name=?,bio=?,is_private=? WHERE id=?").bind(displayName,bio,isPrivate?1:0,user.id).run();
   return json({ok:true,user:{...user,displayName,bio,isPrivate}});
  }
+ if(url.pathname==="/api/follow-requests"&&request.method==="GET"){
+  const user=await currentUser(request,env);if(!user)return json({ok:false,error:"Masuk untuk melihat permintaan."},401);
+  const result=await env.DB.prepare("SELECT r.id,r.created_at AS createdAt,u.id AS userId,u.username,u.display_name AS displayName FROM follow_requests r JOIN users u ON u.id=r.requester_id WHERE r.target_id=? ORDER BY r.created_at DESC LIMIT 50").bind(user.id).all();
+  return json({ok:true,items:result.results||[]});
+ }
+ const requestAction=url.pathname.match(/^\/api\/follow-requests\/([a-f0-9-]+)$/i);
+ if(requestAction&&(request.method==="POST"||request.method==="DELETE")){
+  const user=await currentUser(request,env);if(!user)return json({ok:false,error:"Masuk terlebih dahulu."},401);
+  const req=await env.DB.prepare("SELECT id,requester_id,target_id FROM follow_requests WHERE id=? AND target_id=?").bind(requestAction[1],user.id).first();
+  if(!req)return json({ok:false,error:"Permintaan tidak ditemukan."},404);
+  if(request.method==="POST"){
+   await env.DB.prepare("INSERT OR IGNORE INTO follows (follower_id,followed_id) VALUES (?,?)").bind(req.requester_id,user.id).run();
+   await env.DB.prepare("DELETE FROM follow_requests WHERE id=?").bind(req.id).run();
+   await addNotification(env,{recipientId:req.requester_id,actorId:user.id,type:"follow",message:"menerima permintaan mengikuti kamu"});
+   return json({ok:true,accepted:true});
+  }
+  await env.DB.prepare("DELETE FROM follow_requests WHERE id=?").bind(req.id).run();
+  return json({ok:true,accepted:false});
+ }
  if(url.pathname==="/api/notifications"&&request.method==="GET"){
   const user=await currentUser(request,env);if(!user)return json({ok:false,error:"Masuk untuk melihat aktivitas."},401);
   const result=await env.DB.prepare("SELECT n.id,n.type,n.entity_id AS entityId,n.message,n.is_read AS isRead,n.created_at AS createdAt,u.username,u.display_name AS displayName FROM notifications n JOIN users u ON u.id=n.actor_id WHERE n.user_id=? ORDER BY n.created_at DESC LIMIT 50").bind(user.id).all();
@@ -75,11 +94,24 @@ export default {async fetch(request,env){
   const user=await currentUser(request,env);if(!user)return json({ok:false,error:"Masuk terlebih dahulu untuk mengikuti pengguna."},401);
   const targetId=followRoute[1];if(targetId===user.id)return json({ok:false,error:"Kamu tidak bisa mengikuti akun sendiri."},400);
   const target=await env.DB.prepare("SELECT id FROM users WHERE id=?").bind(targetId).first();if(!target)return json({ok:false,error:"Pengguna tidak ditemukan."},404);
-  if(request.method==="POST")await env.DB.prepare("INSERT OR IGNORE INTO follows (follower_id,followed_id) VALUES (?,?)").bind(user.id,targetId).run();
-  else await env.DB.prepare("DELETE FROM follows WHERE follower_id=? AND followed_id=?").bind(user.id,targetId).run();
-  if(request.method==="POST")await addNotification(env,{recipientId:targetId,actorId:user.id,type:"follow",message:"mulai mengikuti kamu"});
+  const target=await env.DB.prepare("SELECT id,is_private FROM users WHERE id=?").bind(targetId).first();if(!target)return json({ok:false,error:"Pengguna tidak ditemukan."},404);
+  if(request.method==="DELETE"){
+   await env.DB.prepare("DELETE FROM follows WHERE follower_id=? AND followed_id=?").bind(user.id,targetId).run();
+   await env.DB.prepare("DELETE FROM follow_requests WHERE requester_id=? AND target_id=?").bind(user.id,targetId).run();
+   const count=await env.DB.prepare("SELECT COUNT(*) AS total FROM follows WHERE followed_id=?").bind(targetId).first();
+   return json({ok:true,following:false,requestPending:false,followerCount:count?.total||0});
+  }
+  if(target.is_private){
+   const existing=await env.DB.prepare("SELECT id FROM follows WHERE follower_id=? AND followed_id=?").bind(user.id,targetId).first();
+   if(existing)return json({ok:true,following:true,requestPending:false});
+   await env.DB.prepare("INSERT OR IGNORE INTO follow_requests (id,requester_id,target_id) VALUES (?,?,?)").bind(crypto.randomUUID(),user.id,targetId).run();
+   const pending=await env.DB.prepare("SELECT id FROM follow_requests WHERE requester_id=? AND target_id=?").bind(user.id,targetId).first();
+   return json({ok:true,following:false,requestPending:true,requestId:pending?.id||null});
+  }
+  await env.DB.prepare("INSERT OR IGNORE INTO follows (follower_id,followed_id) VALUES (?,?)").bind(user.id,targetId).run();
+  await addNotification(env,{recipientId:targetId,actorId:user.id,type:"follow",message:"mulai mengikuti kamu"});
   const count=await env.DB.prepare("SELECT COUNT(*) AS total FROM follows WHERE followed_id=?").bind(targetId).first();
-  return json({ok:true,following:request.method==="POST",followerCount:count?.total||0});
+  return json({ok:true,following:true,requestPending:false,followerCount:count?.total||0});
  }
  if(url.pathname==="/api/search"&&request.method==="GET"){
   const q=String(url.searchParams.get("q")||"").trim().replace(/^@/,"").slice(0,40);
@@ -104,7 +136,8 @@ export default {async fetch(request,env){
   ]);
   const viewer=await currentUser(request,env);
   const relation=viewer?await env.DB.prepare("SELECT 1 FROM follows WHERE follower_id=? AND followed_id=?").bind(viewer.id,row.id).first():null;
-  return json({ok:true,profile:{id:row.id,username:row.username,displayName:row.display_name,bio:row.bio||"",avatarUrl:row.avatar_key||null,isPrivate:Boolean(row.is_private),createdAt:row.created_at,postCount:posts?.total||0,followerCount:followers?.total||0,followingCount:following?.total||0,isFollowing:Boolean(relation),isOwnProfile:viewer?.id===row.id}});
+  const pendingRequest=viewer?await env.DB.prepare("SELECT 1 FROM follow_requests WHERE requester_id=? AND target_id=?").bind(viewer.id,row.id).first():null;
+  return json({ok:true,profile:{id:row.id,username:row.username,displayName:row.display_name,bio:row.bio||"",avatarUrl:row.avatar_key||null,isPrivate:Boolean(row.is_private),createdAt:row.created_at,postCount:posts?.total||0,followerCount:followers?.total||0,followingCount:following?.total||0,isFollowing:Boolean(relation),isFollowRequestPending:Boolean(pendingRequest),isOwnProfile:viewer?.id===row.id}});
  }
  if(url.pathname==="/api/feed"&&request.method==="GET"){try{
   const raw=Number(url.searchParams.get("limit")||10);const limit=Number.isFinite(raw)?Math.min(20,Math.max(1,Math.floor(raw))):10;
