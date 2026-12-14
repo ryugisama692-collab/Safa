@@ -174,6 +174,31 @@ export default {async fetch(request,env){
   return json({ok:true,items:result.results||[],count:(result.results||[]).length});
  }catch{return json({ok:false,error:"Feed gagal dibaca dari database."},500);}}
 
+ if(url.pathname==="/api/presence"&&request.method==="POST"){
+  const user=await currentUser(request,env);if(!user)return json({ok:false,error:"Masuk terlebih dahulu."},401);
+  await env.DB.prepare("INSERT INTO user_presence (user_id,last_seen) VALUES (?,datetime('now')) ON CONFLICT(user_id) DO UPDATE SET last_seen=datetime('now')").bind(user.id).run();
+  return json({ok:true});
+ }
+ if(url.pathname==="/api/messages/alerts"&&request.method==="GET"){
+  const user=await currentUser(request,env);if(!user)return json({ok:false,error:"Masuk terlebih dahulu."},401);
+  const rows=await env.DB.prepare("SELECT n.id,n.created_at AS createdAt,n.is_read AS isRead,u.username,u.display_name AS displayName,n.preview FROM message_notifications n JOIN users u ON u.id=n.sender_id WHERE n.recipient_id=? ORDER BY n.created_at DESC LIMIT 50").bind(user.id).all();
+  return json({ok:true,items:rows.results||[]});
+ }
+ const typingRoute=url.pathname.split("/");
+ if(typingRoute.length===6&&typingRoute[1]==="api"&&typingRoute[2]==="messages"&&typingRoute[3]==="conversations"&&typingRoute[5]==="typing"){
+  const user=await currentUser(request,env);if(!user)return json({ok:false,error:"Masuk terlebih dahulu."},401);
+  const cid=typingRoute[4];const member=await env.DB.prepare("SELECT id FROM conversations WHERE id=? AND (user_a=? OR user_b=?)").bind(cid,user.id,user.id).first();
+  if(!member)return json({ok:false,error:"Percakapan tidak ditemukan."},404);
+  if(request.method==="POST"){let body;try{body=await request.json();}catch{return json({ok:false,error:"Data tidak valid."},400);}if(body.typing)await env.DB.prepare("INSERT INTO typing_status (conversation_id,user_id,updated_at) VALUES (?,?,datetime('now')) ON CONFLICT(conversation_id,user_id) DO UPDATE SET updated_at=datetime('now')").bind(cid,user.id).run();else await env.DB.prepare("DELETE FROM typing_status WHERE conversation_id=? AND user_id=?").bind(cid,user.id).run();return json({ok:true});}
+  if(request.method==="GET"){const row=await env.DB.prepare("SELECT u.username,u.display_name AS displayName FROM typing_status t JOIN users u ON u.id=t.user_id WHERE t.conversation_id=? AND t.user_id<>? AND t.updated_at>datetime('now','-6 seconds') LIMIT 1").bind(cid,user.id).first();return json({ok:true,typing:Boolean(row),user:row||null});}
+ }
+ const presenceParts=url.pathname.split("/");
+ if(presenceParts.length===6&&presenceParts[1]==="api"&&presenceParts[2]==="messages"&&presenceParts[3]==="conversations"&&presenceParts[5]==="presence"&&request.method==="GET"){
+  const user=await currentUser(request,env);if(!user)return json({ok:false,error:"Masuk terlebih dahulu."},401);
+  const c=await env.DB.prepare("SELECT user_a,user_b FROM conversations WHERE id=? AND (user_a=? OR user_b=?)").bind(presenceParts[4],user.id,user.id).first();if(!c)return json({ok:false,error:"Percakapan tidak ditemukan."},404);
+  const other=c.user_a===user.id?c.user_b:c.user_a;const row=await env.DB.prepare("SELECT last_seen FROM user_presence WHERE user_id=?").bind(other).first();
+  return json({ok:true,isOnline:Boolean(row&&row.last_seen>datetime('now','-90 seconds')),lastSeen:row?.last_seen||null});
+ }
  const conversationsRoute=url.pathname.match(/^\/api\/messages\/conversations(?:\/([a-f0-9-]+)\/messages)?$/i);
  if(conversationsRoute&&request.method==="GET"&&!conversationsRoute[1]){
   const user=await currentUser(request,env);if(!user)return json({ok:false,error:"Masuk untuk melihat pesan."},401);
@@ -206,6 +231,8 @@ export default {async fetch(request,env){
   let body;try{body=await request.json();}catch{return json({ok:false,error:"Format pesan tidak valid."},400);}
   const message=String(body.body||"").trim();if(!message||message.length>2000)return json({ok:false,error:"Pesan harus 1–2000 karakter."},400);
   const id=crypto.randomUUID();await env.DB.prepare("INSERT INTO messages (id,conversation_id,sender_id,body) VALUES (?,?,?,?)").bind(id,conversationId,user.id,message).run();
+  const recipientId=conversation.user_a===user.id?conversation.user_b:conversation.user_a;
+  await env.DB.prepare("INSERT INTO message_notifications (id,recipient_id,sender_id,conversation_id,message_id,preview) VALUES (?,?,?,?,?,?)").bind(crypto.randomUUID(),recipientId,user.id,conversationId,id,message.slice(0,120)).run();
   await env.DB.prepare("UPDATE conversations SET updated_at=datetime('now') WHERE id=?").bind(conversationId).run();
   return json({ok:true,message:{id,body:message,senderId:user.id,createdAt:new Date().toISOString()}},201);
  }
