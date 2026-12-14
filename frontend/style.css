@@ -61,3 +61,24 @@
 .replying-to{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;margin:8px 0;background:#211b2c;border-radius:8px;color:#ffb1ca;font-size:12px}
 .replying-to[hidden]{display:none}
 .replying-to button{border:0;background:transparent;color:#fff;font-size:12px}
+
+.inbox-content{width:min(760px,94vw)}
+.new-message-form{display:grid;grid-template-columns:1fr 1.2fr auto;gap:7px;margin:12px 0}
+.new-message-form input,.chat-form input{min-width:0;padding:11px;border:1px solid #39394c;border-radius:10px;background:#101019;color:#fff}
+.new-message-form button,.chat-form button{border:0;border-radius:10px;padding:0 14px;background:#ff4f91;color:#fff;font-weight:750}
+.inbox-layout{display:grid;grid-template-columns:minmax(120px,.8fr) minmax(0,1.5fr);gap:10px;min-height:300px}
+.conversation-list{display:flex;flex-direction:column;gap:6px;max-height:55vh;overflow:auto}
+.conversation-item{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:10px;border:1px solid #303044;border-radius:10px;background:#171722;color:#fff;text-align:left}
+.conversation-item span{font-size:11px;color:#b9b9c9;overflow:hidden;text-overflow:ellipsis;max-width:100%;white-space:nowrap}
+.conversation-item small{color:#ff9ab9}
+.chat-panel{display:flex;flex-direction:column;min-width:0;border:1px solid #303044;border-radius:12px;overflow:hidden}
+.chat-header{padding:10px;background:#171722;font-weight:750;font-size:13px}
+.chat-messages{display:flex;flex-direction:column;gap:8px;min-height:220px;max-height:45vh;overflow:auto;padding:10px;background:#0d0d14}
+.chat-bubble{align-self:flex-start;max-width:85%;padding:8px 11px;border-radius:12px 12px 12px 3px;background:#242436;color:#fff}
+.chat-bubble.mine{align-self:flex-end;background:#713653;border-radius:12px 12px 3px 12px}
+.chat-bubble p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
+.chat-bubble small{display:block;margin-top:4px;text-align:right;color:#d5c5ce;font-size:9px}
+.chat-form{display:flex;gap:6px;padding:8px;background:#171722}
+.chat-form input{flex:1}
+.chat-form button{padding:0 12px}
+@media(max-width:520px){.new-message-form{grid-template-columns:1fr 1fr}.new-message-form button{grid-column:1/-1;padding:10px}.inbox-layout{grid-template-columns:1fr}.conversation-list{max-height:130px}.chat-messages{min-height:180px}}
