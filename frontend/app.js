@@ -68,7 +68,7 @@ async function runSearch(query){
    const heading=document.createElement('h3');heading.textContent='Kreator';searchResults.append(heading);
    data.users.forEach(user=>{
     const item=document.createElement('button');item.type='button';item.className='search-user';
-    const avatar=document.createElement('span');avatar.className='search-avatar';avatar.textContent=(user.displayName||user.username).slice(0,1).toUpperCase();
+    const avatar=document.createElement('span');avatar.className='search-avatar';avatar.textContent=user.avatarKey|| (user.displayName||user.username).slice(0,1).toUpperCase();
     const info=document.createElement('span');const name=document.createElement('strong');name.textContent=user.displayName;const handle=document.createElement('small');handle.textContent='@'+user.username;info.append(name,handle);item.append(avatar,info);
     item.addEventListener('click',()=>{searchDialog.close();showProfile(user.username);});searchResults.append(item);
    });
@@ -160,7 +160,7 @@ async function showProfile(username){
   const data=await readApiResponse(response);
   if(!response.ok||!data.ok)throw new Error(data.error||'Profil tidak dapat dimuat.');
   viewedProfile=data.profile;
-  document.getElementById('profileAvatar').textContent=(viewedProfile.displayName||viewedProfile.username||'S').slice(0,1).toUpperCase();
+  document.getElementById('profileAvatar').textContent=viewedProfile.avatarKey||(viewedProfile.displayName||viewedProfile.username||'S').slice(0,1).toUpperCase();
   document.getElementById('profileName').textContent=viewedProfile.displayName;
   document.getElementById('profileHandle').textContent='@'+viewedProfile.username;
   document.getElementById('profileBio').textContent=viewedProfile.bio||'Belum ada bio.';
@@ -173,6 +173,7 @@ async function showProfile(username){
   profileEditForm.hidden=!viewedProfile.isOwnProfile;
   document.getElementById('editDisplayName').value=viewedProfile.displayName||'';
   document.getElementById('editBio').value=viewedProfile.bio||'';
+  document.getElementById('editAvatar').value=viewedProfile.avatarKey||'';
   message.textContent='Profil akun SafaSocial.';
  }catch(error){message.textContent=error.message||'Terjadi kesalahan.';profileFollow.hidden=true;}
 }
@@ -248,13 +249,14 @@ profileEditForm.addEventListener('submit',async event=>{
  const button=profileEditForm.querySelector('button');button.disabled=true;button.textContent='Menyimpan...';
  const displayName=document.getElementById('editDisplayName').value.trim();
  const bio=document.getElementById('editBio').value.trim();
+  const avatarKey=document.getElementById('editAvatar').value;
  try{
-  const response=await fetch(API_BASE+'/api/me/profile',{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({displayName,bio})});
+  const response=await fetch(API_BASE+'/api/me/profile',{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({displayName,bio,avatarKey})});
   const data=await readApiResponse(response);if(!response.ok||!data.ok)throw new Error(data.error||'Profil gagal diperbarui.');
-  currentUser=data.user;viewedProfile.displayName=displayName;viewedProfile.bio=bio;
+  currentUser=data.user;viewedProfile.displayName=displayName;viewedProfile.bio=bio;viewedProfile.avatarKey=avatarKey;
   document.getElementById('profileName').textContent=displayName;
   document.getElementById('profileBio').textContent=bio||'Belum ada bio.';
-  document.getElementById('profileAvatar').textContent=(displayName||'S').slice(0,1).toUpperCase();
+  document.getElementById('profileAvatar').textContent=avatarKey||(displayName||'S').slice(0,1).toUpperCase();
   document.getElementById('profileMessage').textContent='Profil berhasil diperbarui.';updateAccount();
  }catch(error){notify('Gagal menyimpan',error.message||'Coba lagi.');}
  finally{button.disabled=false;button.textContent='Simpan perubahan';}
