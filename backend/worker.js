@@ -11,9 +11,9 @@ async function verifyPassword(password,stored){try{const parts=stored.split("$")
 function cookieToken(request){const pair=(request.headers.get("Cookie")||"").split(";").map(v=>v.trim()).find(v=>v.startsWith(COOKIE+"="));return pair?decodeURIComponent(pair.slice(COOKIE.length+1)):"";}
 const sessionCookie=token=>COOKIE+"="+encodeURIComponent(token)+"; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age="+SESSION_SECONDS;
 const clearCookie=()=>COOKIE+"=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0";
-const publicUser=row=>({id:row.id,username:row.username,displayName:row.display_name,bio:row.bio||"",createdAt:row.created_at});
+const publicUser=row=>({id:row.id,username:row.username,displayName:row.display_name,bio:row.bio||"",isPrivate:Boolean(row.is_private),createdAt:row.created_at});
 async function addNotification(env,{recipientId,actorId,type,entityId=null,message}){if(!recipientId||recipientId===actorId)return;await env.DB.prepare("INSERT INTO notifications (id,user_id,actor_id,type,entity_id,message) VALUES (?,?,?,?,?,?)").bind(crypto.randomUUID(),recipientId,actorId,type,entityId,message).run();}
-async function currentUser(request,env){const token=cookieToken(request);if(!token)return null;const tokenHash=await sha256(token);const row=await env.DB.prepare("SELECT u.id,u.username,u.display_name,u.bio,u.created_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>datetime('now')").bind(tokenHash).first();return row?publicUser(row):null;}
+async function currentUser(request,env){const token=cookieToken(request);if(!token)return null;const tokenHash=await sha256(token);const row=await env.DB.prepare("SELECT u.id,u.username,u.display_name,u.bio,u.is_private,u.created_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>datetime('now')").bind(tokenHash).first();return row?publicUser(row):null;}
 export default {async fetch(request,env){
  const url=new URL(request.url);
  if(request.method==="GET"&&(url.pathname==="/"||url.pathname==="/index.html"))return new Response(HTML,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-cache"}});
@@ -87,7 +87,7 @@ export default {async fetch(request,env){
   const pattern="%"+q.replace(/[\\%_]/g,"\\$&")+"%";
   const [users,videos]=await Promise.all([
    env.DB.prepare("SELECT id,username,display_name AS displayName,bio FROM users WHERE username LIKE ? ESCAPE '\\' OR display_name LIKE ? ESCAPE '\\' ORDER BY username LIMIT 12").bind(pattern,pattern).all(),
-   env.DB.prepare("SELECT v.id,v.caption,v.media_key AS mediaUrl,v.created_at AS createdAt,u.username,u.display_name AS displayName,(SELECT COUNT(*) FROM likes l WHERE l.video_id=v.id) AS likeCount FROM videos v JOIN users u ON u.id=v.user_id WHERE v.status='ready' AND v.visibility='public' AND v.caption LIKE ? ESCAPE '\\' ORDER BY v.created_at DESC LIMIT 12").bind(pattern).all()
+   env.DB.prepare("SELECT v.id,v.caption,v.media_key AS mediaUrl,v.created_at AS createdAt,u.username,u.display_name AS displayName,(SELECT COUNT(*) FROM likes l WHERE l.video_id=v.id) AS likeCount FROM videos v JOIN users u ON u.id=v.user_id WHERE v.status='ready' AND v.visibility='public' AND (u.is_private=0 OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id=? AND f.followed_id=u.id)) AND v.caption LIKE ? ESCAPE '\\' ORDER BY v.created_at DESC LIMIT 12").bind(pattern).all()
   ]);
   return json({ok:true,users:users.results||[],videos:videos.results||[]});
  }
@@ -111,9 +111,9 @@ export default {async fetch(request,env){
   let result;
   if(following){
    const viewer=await currentUser(request,env);if(!viewer)return json({ok:false,error:"Masuk untuk melihat feed Mengikuti."},401);
-   result=await env.DB.prepare("SELECT v.id,v.caption,v.media_key AS mediaUrl,v.thumbnail_key AS thumbnailUrl,v.created_at AS createdAt,u.username,u.display_name AS displayName,u.avatar_key AS avatarUrl,(SELECT COUNT(*) FROM likes l WHERE l.video_id=v.id) AS likeCount,(SELECT COUNT(*) FROM comments c WHERE c.video_id=v.id) AS commentCount FROM videos v JOIN users u ON u.id=v.user_id JOIN follows f ON f.followed_id=v.user_id AND f.follower_id=? WHERE v.status='ready' AND v.visibility='public' ORDER BY v.created_at DESC LIMIT ?").bind(viewer.id,limit).all();
+   result=await env.DB.prepare("SELECT v.id,v.caption,v.media_key AS mediaUrl,v.thumbnail_key AS thumbnailUrl,v.created_at AS createdAt,u.username,u.display_name AS displayName,u.avatar_key AS avatarUrl,(SELECT COUNT(*) FROM likes l WHERE l.video_id=v.id) AS likeCount,(SELECT COUNT(*) FROM comments c WHERE c.video_id=v.id) AS commentCount FROM videos v JOIN users u ON u.id=v.user_id JOIN follows f ON f.followed_id=v.user_id AND f.follower_id=? WHERE v.status='ready' AND v.visibility='public' AND (u.is_private=0 OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id=? AND f.followed_id=u.id)) ORDER BY v.created_at DESC LIMIT ?").bind(viewer.id,limit).all();
   }else{
-   result=await env.DB.prepare("SELECT v.id,v.caption,v.media_key AS mediaUrl,v.thumbnail_key AS thumbnailUrl,v.created_at AS createdAt,u.username,u.display_name AS displayName,u.avatar_key AS avatarUrl,(SELECT COUNT(*) FROM likes l WHERE l.video_id=v.id) AS likeCount,(SELECT COUNT(*) FROM comments c WHERE c.video_id=v.id) AS commentCount FROM videos v JOIN users u ON u.id=v.user_id WHERE v.status='ready' AND v.visibility='public' ORDER BY v.created_at DESC LIMIT ?").bind(limit).all();
+   result=await env.DB.prepare("SELECT v.id,v.caption,v.media_key AS mediaUrl,v.thumbnail_key AS thumbnailUrl,v.created_at AS createdAt,u.username,u.display_name AS displayName,u.avatar_key AS avatarUrl,(SELECT COUNT(*) FROM likes l WHERE l.video_id=v.id) AS likeCount,(SELECT COUNT(*) FROM comments c WHERE c.video_id=v.id) AS commentCount FROM videos v JOIN users u ON u.id=v.user_id WHERE v.status='ready' AND v.visibility='public' ORDER BY v.created_at DESC LIMIT ?").bind((await currentUser(request,env))?.id||"",limit).all();
   }
   return json({ok:true,items:result.results||[],count:(result.results||[]).length});
  }catch{return json({ok:false,error:"Feed gagal dibaca dari database."},500);}}
