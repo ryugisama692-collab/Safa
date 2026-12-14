@@ -28,6 +28,40 @@ export default {async fetch(request,env){
  }
  if(url.pathname==="/api/me"&&request.method==="GET"){try{const user=await currentUser(request,env);return user?json({ok:true,user}):json({ok:false,error:"Belum masuk."},401);}catch{return json({ok:false,error:"Tidak dapat memeriksa sesi."},500);}}
  if(url.pathname==="/api/auth/logout"&&request.method==="POST"){try{const token=cookieToken(request);if(token)await env.DB.prepare("DELETE FROM sessions WHERE token_hash=?").bind(await sha256(token)).run();return json({ok:true},200,{"set-cookie":clearCookie()});}catch{return json({ok:false,error:"Logout gagal."},500);}}
+ // Social interactions: likes, comments, and follows.
+ const likeRoute=url.pathname.match(/^\/api\/videos\/([a-f0-9-]+)\/like$/i);
+ if(likeRoute&&request.method==="POST"){
+  const user=await currentUser(request,env);if(!user)return json({ok:false,error:"Masuk terlebih dahulu untuk menyukai video."},401);
+  const videoId=likeRoute[1];const video=await env.DB.prepare("SELECT id FROM videos WHERE id=? AND status='ready' AND visibility='public'").bind(videoId).first();if(!video)return json({ok:false,error:"Video tidak ditemukan."},404);
+  const existing=await env.DB.prepare("SELECT 1 FROM likes WHERE user_id=? AND video_id=?").bind(user.id,videoId).first();
+  if(existing)await env.DB.prepare("DELETE FROM likes WHERE user_id=? AND video_id=?").bind(user.id,videoId).run();else await env.DB.prepare("INSERT OR IGNORE INTO likes (user_id,video_id) VALUES (?,?)").bind(user.id,videoId).run();
+  const count=await env.DB.prepare("SELECT COUNT(*) AS total FROM likes WHERE video_id=?").bind(videoId).first();
+  return json({ok:true,liked:!existing,likeCount:count?.total||0});
+ }
+ const commentsRoute=url.pathname.match(/^\/api\/videos\/([a-f0-9-]+)\/comments$/i);
+ if(commentsRoute&&request.method==="GET"){
+  const videoId=commentsRoute[1];const video=await env.DB.prepare("SELECT id FROM videos WHERE id=? AND status='ready' AND visibility='public'").bind(videoId).first();if(!video)return json({ok:false,error:"Video tidak ditemukan."},404);
+  const result=await env.DB.prepare("SELECT c.id,c.body,c.created_at AS createdAt,u.username,u.display_name AS displayName FROM comments c JOIN users u ON u.id=c.user_id WHERE c.video_id=? ORDER BY c.created_at DESC LIMIT 50").bind(videoId).all();
+  return json({ok:true,items:result.results||[]});
+ }
+ if(commentsRoute&&request.method==="POST"){
+  const user=await currentUser(request,env);if(!user)return json({ok:false,error:"Masuk terlebih dahulu untuk berkomentar."},401);
+  const videoId=commentsRoute[1];const video=await env.DB.prepare("SELECT id FROM videos WHERE id=? AND status='ready' AND visibility='public'").bind(videoId).first();if(!video)return json({ok:false,error:"Video tidak ditemukan."},404);
+  let body;try{body=await request.json();}catch{return json({ok:false,error:"Format komentar tidak valid."},400);}
+  const comment=String(body.body||"").trim();if(!comment||comment.length>1000)return json({ok:false,error:"Komentar harus 1–1000 karakter."},400);
+  const id=crypto.randomUUID();await env.DB.prepare("INSERT INTO comments (id,user_id,video_id,body) VALUES (?,?,?,?)").bind(id,user.id,videoId,comment).run();
+  return json({ok:true,comment:{id,body:comment,username:user.username,displayName:user.displayName}},201);
+ }
+ const followRoute=url.pathname.match(/^\/api\/users\/([a-f0-9-]+)\/follow$/i);
+ if(followRoute&&(request.method==="POST"||request.method==="DELETE")){
+  const user=await currentUser(request,env);if(!user)return json({ok:false,error:"Masuk terlebih dahulu untuk mengikuti pengguna."},401);
+  const targetId=followRoute[1];if(targetId===user.id)return json({ok:false,error:"Kamu tidak bisa mengikuti akun sendiri."},400);
+  const target=await env.DB.prepare("SELECT id FROM users WHERE id=?").bind(targetId).first();if(!target)return json({ok:false,error:"Pengguna tidak ditemukan."},404);
+  if(request.method==="POST")await env.DB.prepare("INSERT OR IGNORE INTO follows (follower_id,followed_id) VALUES (?,?)").bind(user.id,targetId).run();
+  else await env.DB.prepare("DELETE FROM follows WHERE follower_id=? AND followed_id=?").bind(user.id,targetId).run();
+  const count=await env.DB.prepare("SELECT COUNT(*) AS total FROM follows WHERE followed_id=?").bind(targetId).first();
+  return json({ok:true,following:request.method==="POST",followerCount:count?.total||0});
+ }
  if(url.pathname==="/api/feed"&&request.method==="GET"){try{const raw=Number(url.searchParams.get("limit")||10);const limit=Number.isFinite(raw)?Math.min(20,Math.max(1,Math.floor(raw))):10;const result=await env.DB.prepare("SELECT v.id,v.caption,v.media_key AS mediaUrl,v.thumbnail_key AS thumbnailUrl,v.created_at AS createdAt,u.username,u.display_name AS displayName,u.avatar_key AS avatarUrl,(SELECT COUNT(*) FROM likes l WHERE l.video_id=v.id) AS likeCount,(SELECT COUNT(*) FROM comments c WHERE c.video_id=v.id) AS commentCount FROM videos v JOIN users u ON u.id=v.user_id WHERE v.status='ready' AND v.visibility='public' ORDER BY v.created_at DESC LIMIT ?").bind(limit).all();return json({ok:true,items:result.results||[],count:(result.results||[]).length});}catch{return json({ok:false,error:"Feed gagal dibaca dari database."},500);}}
  return json({ok:false,error:"Not found"},404);
 }};
