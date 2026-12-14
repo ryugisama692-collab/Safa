@@ -161,6 +161,17 @@ export default {async fetch(request,env){
   const pendingRequest=viewer?await env.DB.prepare("SELECT 1 FROM follow_requests WHERE requester_id=? AND target_id=?").bind(viewer.id,row.id).first():null;
   return json({ok:true,profile:{id:row.id,username:row.username,displayName:row.display_name,bio:row.bio||"",avatarUrl:row.avatar_key||null,avatarKey:row.avatar_key||"",isPrivate:Boolean(row.is_private),createdAt:row.created_at,postCount:posts?.total||0,followerCount:followers?.total||0,followingCount:following?.total||0,isFollowing:Boolean(relation),isFollowRequestPending:Boolean(pendingRequest),isOwnProfile:viewer?.id===row.id}});
  }
+ if(url.pathname==="/api/me/creator-stats"&&request.method==="GET"){
+  const user=await currentUser(request,env);if(!user)return json({ok:false,error:"Masuk untuk melihat statistik kreator."},401);
+  const [videos,likes,comments,followers,recent]=await Promise.all([
+   env.DB.prepare("SELECT COUNT(*) AS total FROM videos WHERE user_id=? AND status='ready' AND visibility='public'").bind(user.id).first(),
+   env.DB.prepare("SELECT COUNT(*) AS total FROM likes l JOIN videos v ON v.id=l.video_id WHERE v.user_id=? AND v.status='ready' AND v.visibility='public'").bind(user.id).first(),
+   env.DB.prepare("SELECT COUNT(*) AS total FROM comments c JOIN videos v ON v.id=c.video_id WHERE v.user_id=? AND v.status='ready' AND v.visibility='public'").bind(user.id).first(),
+   env.DB.prepare("SELECT COUNT(*) AS total FROM follows WHERE followed_id=?").bind(user.id).first(),
+   env.DB.prepare("SELECT COUNT(*) AS total FROM videos WHERE user_id=? AND status='ready' AND visibility='public' AND created_at>=datetime('now','-30 days')").bind(user.id).first()
+  ]);
+  return json({ok:true,stats:{videos:videos?.total||0,likes:likes?.total||0,comments:comments?.total||0,followers:followers?.total||0,recentVideos:recent?.total||0,periodDays:30}});
+ }
  if(url.pathname==="/api/feed"&&request.method==="GET"){try{
   const raw=Number(url.searchParams.get("limit")||10);const limit=Number.isFinite(raw)?Math.min(20,Math.max(1,Math.floor(raw))):10;
   const following=url.searchParams.get("following")==="1";
