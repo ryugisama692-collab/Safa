@@ -80,7 +80,7 @@ export default {async fetch(request,env){
  const commentsRoute=url.pathname.match(/^\/api\/videos\/([a-f0-9-]+)\/comments$/i);
  if(commentsRoute&&request.method==="GET"){
   const videoId=commentsRoute[1];const video=await env.DB.prepare("SELECT id FROM videos WHERE id=? AND status='ready' AND visibility='public'").bind(videoId).first();if(!video)return json({ok:false,error:"Video tidak ditemukan."},404);
-  const result=await env.DB.prepare("SELECT c.id,c.body,c.created_at AS createdAt,u.username,u.display_name AS displayName FROM comments c JOIN users u ON u.id=c.user_id WHERE c.video_id=? ORDER BY c.created_at DESC LIMIT 50").bind(videoId).all();
+  const result=await env.DB.prepare("SELECT c.id,c.parent_id AS parentId,c.body,c.created_at AS createdAt,u.username,u.display_name AS displayName FROM comments c JOIN users u ON u.id=c.user_id WHERE c.video_id=? ORDER BY c.created_at ASC LIMIT 200").bind(videoId).all();
   return json({ok:true,items:result.results||[]});
  }
  if(commentsRoute&&request.method==="POST"){
@@ -88,9 +88,14 @@ export default {async fetch(request,env){
   const videoId=commentsRoute[1];const video=await env.DB.prepare("SELECT id FROM videos WHERE id=? AND status='ready' AND visibility='public'").bind(videoId).first();if(!video)return json({ok:false,error:"Video tidak ditemukan."},404);
   let body;try{body=await request.json();}catch{return json({ok:false,error:"Format komentar tidak valid."},400);}
   const comment=String(body.body||"").trim();if(!comment||comment.length>1000)return json({ok:false,error:"Komentar harus 1–1000 karakter."},400);
-  const id=crypto.randomUUID();await env.DB.prepare("INSERT INTO comments (id,user_id,video_id,body) VALUES (?,?,?,?)").bind(id,user.id,videoId,comment).run();
-  const owner=await env.DB.prepare("SELECT user_id FROM videos WHERE id=?").bind(videoId).first();if(owner)await addNotification(env,{recipientId:owner.user_id,actorId:user.id,type:"comment",entityId:videoId,message:"mengomentari video kamu"});
-  return json({ok:true,comment:{id,body:comment,username:user.username,displayName:user.displayName}},201);
+  const parentId=body.parentId?String(body.parentId):null;
+  let parent=null;
+  if(parentId){parent=await env.DB.prepare("SELECT id,user_id FROM comments WHERE id=? AND video_id=? AND parent_id IS NULL").bind(parentId,videoId).first();if(!parent)return json({ok:false,error:"Komentar yang akan dibalas tidak ditemukan."},404);}
+  const id=crypto.randomUUID();await env.DB.prepare("INSERT INTO comments (id,user_id,video_id,parent_id,body) VALUES (?,?,?,?,?)").bind(id,user.id,videoId,parentId,comment).run();
+  const owner=await env.DB.prepare("SELECT user_id FROM videos WHERE id=?").bind(videoId).first();
+  if(parent){await addNotification(env,{recipientId:parent.user_id,actorId:user.id,type:"comment_reply",entityId:videoId,message:"membalas komentar kamu"});}
+  else if(owner)await addNotification(env,{recipientId:owner.user_id,actorId:user.id,type:"comment",entityId:videoId,message:"mengomentari video kamu"});
+  return json({ok:true,comment:{id,parentId,body:comment,username:user.username,displayName:user.displayName}},201);
  }
  const followRoute=url.pathname.match(/^\/api\/users\/([a-f0-9-]+)\/follow$/i);
  if(followRoute&&(request.method==="POST"||request.method==="DELETE")){
