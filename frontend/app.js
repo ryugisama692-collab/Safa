@@ -41,3 +41,48 @@ async function readApiResponse(response){const raw=await response.text();if(!raw
 async function loadCurrentUser(){try{const r=await fetch(API_BASE+'/api/me',{headers:{'accept':'application/json'}});const data=await readApiResponse(r);if(data.ok)currentUser=data.user;}catch(e){}updateAccount();}
 authForm.addEventListener('submit',async e=>{e.preventDefault();authSubmit.disabled=true;authSubmit.textContent='Memproses...';const payload={username:document.getElementById('authUsername').value.trim(),password:passwordInput.value};if(authMode==='register')payload.displayName=document.getElementById('authDisplayName').value.trim();try{const r=await fetch(API_BASE+'/api/auth/'+(authMode==='register'?'register':'login'),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});const data=await readApiResponse(r);if(!r.ok||!data.ok){let message=data.error||('Permintaan gagal (HTTP '+r.status+').');if(data.code)message+='\\nKode: '+data.code;if(data.detail)message+='\\nDetail: '+data.detail;if(data.diagnosticId)message+='\\nID diagnostik: '+data.diagnosticId;throw new Error(message);}currentUser=data.user;updateAccount();authDialog.close();authForm.reset();notify(authMode==='register'?'Akun berhasil dibuat':'Berhasil masuk','Selamat datang, '+currentUser.displayName+'!');}catch(err){notify('Tidak berhasil',err.message||'Coba lagi.');}finally{authSubmit.disabled=false;authSubmit.textContent=authMode==='register'?'Daftar':'Masuk';}});
 loadCurrentUser();
+
+const profileDialog=document.getElementById('profileDialog');
+const profileFollow=document.getElementById('profileFollow');
+let viewedProfile=null;
+document.getElementById('closeProfile').addEventListener('click',()=>profileDialog.close());
+document.getElementById('profileBtn').addEventListener('click',async()=>{
+ if(!currentUser){setAuthMode('login');authDialog.showModal();return;}
+ await showProfile(currentUser.username);
+});
+async function showProfile(username){
+ const message=document.getElementById('profileMessage');
+ message.textContent='Memuat profil...';
+ profileDialog.showModal();
+ try{
+  const response=await fetch(API_BASE+'/api/users/'+encodeURIComponent(username));
+  const data=await readApiResponse(response);
+  if(!response.ok||!data.ok)throw new Error(data.error||'Profil tidak dapat dimuat.');
+  viewedProfile=data.profile;
+  document.getElementById('profileAvatar').textContent=(viewedProfile.displayName||viewedProfile.username||'S').slice(0,1).toUpperCase();
+  document.getElementById('profileName').textContent=viewedProfile.displayName;
+  document.getElementById('profileHandle').textContent='@'+viewedProfile.username;
+  document.getElementById('profileBio').textContent=viewedProfile.bio||'Belum ada bio.';
+  document.getElementById('profilePosts').textContent=viewedProfile.postCount;
+  document.getElementById('profileFollowers').textContent=viewedProfile.followerCount;
+  document.getElementById('profileFollowing').textContent=viewedProfile.followingCount;
+  document.getElementById('profileJoined').textContent='Bergabung '+new Date(viewedProfile.createdAt+'Z').toLocaleDateString('id-ID',{month:'long',year:'numeric'});
+  profileFollow.hidden=viewedProfile.isOwnProfile;
+  profileFollow.textContent=viewedProfile.isFollowing?'Mengikuti':'Ikuti';
+  message.textContent='Profil akun SafaSocial.';
+ }catch(error){message.textContent=error.message||'Terjadi kesalahan.';profileFollow.hidden=true;}
+}
+profileFollow.addEventListener('click',async()=>{
+ if(!viewedProfile)return;
+ profileFollow.disabled=true;
+ try{
+  const response=await fetch(API_BASE+'/api/users/'+encodeURIComponent(viewedProfile.id)+'/follow',{method:viewedProfile.isFollowing?'DELETE':'POST'});
+  const data=await readApiResponse(response);
+  if(!response.ok||!data.ok)throw new Error(data.error||'Aksi gagal.');
+  viewedProfile.isFollowing=data.following;
+  viewedProfile.followerCount=data.followerCount;
+  document.getElementById('profileFollowers').textContent=data.followerCount;
+  profileFollow.textContent=data.following?'Mengikuti':'Ikuti';
+ }catch(error){notify('Tidak berhasil',error.message||'Coba lagi.');}
+ finally{profileFollow.disabled=false;}
+});
