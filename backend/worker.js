@@ -4,9 +4,10 @@ const SESSION_SECONDS=60*60*24*30;
 const b64url=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 const randomToken=()=>{const bytes=new Uint8Array(32);crypto.getRandomValues(bytes);return b64url(bytes);};
 const sha256=async value=>b64url(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value)));
-async function hashPassword(password,saltBytes){const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(password),"PBKDF2",false,["deriveBits"]);const bits=await crypto.subtle.deriveBits({name:"PBKDF2",salt:saltBytes,iterations:150000,hash:"SHA-256"},key,256);return b64url(bits);}
-async function makePasswordHash(password){const salt=new Uint8Array(16);crypto.getRandomValues(salt);return "pbkdf2$150000$"+b64url(salt)+"$"+await hashPassword(password,salt);}
-async function verifyPassword(password,stored){try{const parts=stored.split("$");if(parts.length!==4||parts[0]!=="pbkdf2")return false;const salt=Uint8Array.from(atob(parts[2].replace(/-/g,"+").replace(/_/g,"/")+"==".slice((parts[2].length+2)%4)),c=>c.charCodeAt(0));const actual=await hashPassword(password,salt);return actual===parts[3];}catch{return false;}}
+const PBKDF2_ITERATIONS=100000;
+async function hashPassword(password,saltBytes,iterations=PBKDF2_ITERATIONS){const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(password),"PBKDF2",false,["deriveBits"]);const bits=await crypto.subtle.deriveBits({name:"PBKDF2",salt:saltBytes,iterations,hash:"SHA-256"},key,256);return b64url(bits);}
+async function makePasswordHash(password){const salt=new Uint8Array(16);crypto.getRandomValues(salt);return "pbkdf2$"+PBKDF2_ITERATIONS+"$"+b64url(salt)+"$"+await hashPassword(password,salt,PBKDF2_ITERATIONS);}
+async function verifyPassword(password,stored){try{const parts=stored.split("$");const iterations=Number(parts[1]);if(parts.length!==4||parts[0]!=="pbkdf2"||!Number.isInteger(iterations)||iterations<10000||iterations>PBKDF2_ITERATIONS)return false;const salt=Uint8Array.from(atob(parts[2].replace(/-/g,"+").replace(/_/g,"/")+"==".slice((parts[2].length+2)%4)),c=>c.charCodeAt(0));const actual=await hashPassword(password,salt,iterations);return actual===parts[3];}catch{return false;}}
 function cookieToken(request){const pair=(request.headers.get("Cookie")||"").split(";").map(v=>v.trim()).find(v=>v.startsWith(COOKIE+"="));return pair?decodeURIComponent(pair.slice(COOKIE.length+1)):"";}
 const sessionCookie=token=>COOKIE+"="+encodeURIComponent(token)+"; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age="+SESSION_SECONDS;
 const clearCookie=()=>COOKIE+"=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0";
