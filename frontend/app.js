@@ -229,3 +229,28 @@ profileEditForm.addEventListener('submit',async event=>{
  }catch(error){notify('Gagal menyimpan',error.message||'Coba lagi.');}
  finally{button.disabled=false;button.textContent='Simpan perubahan';}
 });
+
+const settingsDialog=document.getElementById('settingsDialog');
+const settingsForm=document.getElementById('settingsForm');
+const settingsMessage=document.getElementById('settingsMessage');
+document.getElementById('settingsBtn').addEventListener('click',()=>{
+ if(!currentUser){setAuthMode('login');authDialog.showModal();return;}
+ document.getElementById('privateToggle').checked=Boolean(currentUser.isPrivate);
+ settingsMessage.textContent='';
+ settingsDialog.showModal();
+});
+document.getElementById('closeSettings').addEventListener('click',()=>settingsDialog.close());
+settingsForm.addEventListener('submit',async event=>{
+ event.preventDefault();const button=settingsForm.querySelector('button[type="submit"]');button.disabled=true;button.textContent='Menyimpan...';
+ try{
+  const response=await fetch(API_BASE+'/api/me/profile',{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({displayName:currentUser.displayName,bio:currentUser.bio||'',isPrivate:document.getElementById('privateToggle').checked})});
+  const data=await readApiResponse(response);if(!response.ok||!data.ok)throw new Error(data.error||'Pengaturan gagal disimpan.');
+  currentUser=data.user;settingsMessage.textContent='Pengaturan berhasil disimpan.';
+ }catch(error){settingsMessage.textContent=error.message||'Gagal menyimpan pengaturan.';}
+ finally{button.disabled=false;button.textContent='Simpan pengaturan';}
+});
+document.getElementById('settingsLogout').addEventListener('click',async()=>{
+ if(!currentUser)return;if(!confirm('Keluar dari akun @'+currentUser.username+'?'))return;
+ try{await fetch(API_BASE+'/api/auth/logout',{method:'POST'});}catch(error){}
+ currentUser=null;updateAccount();settingsDialog.close();notify('Berhasil keluar','Kamu sudah keluar dari SafaSocial.');
+});
