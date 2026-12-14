@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="./style.css?v=20261214-1905">
 </head>
 <body>
-  <header class="topbar"><a class="brand" href="#" aria-label="SafaSocial beranda"><span class="brand-mark">S</span> SafaSocial</a><div class="top-actions"><button class="icon-button" id="searchBtn" aria-label="Cari">⌕</button><button class="account-button" id="accountBtn">Masuk</button></div></header>
+  <header class="topbar"><a class="brand" href="#" aria-label="SafaSocial beranda"><span class="brand-mark">S</span> SafaSocial</a><div class="top-actions"><button class="icon-button" id="searchBtn" aria-label="Cari">⌕</button><button class="account-button" id="accountBtn">Masuk</button><button class="icon-button" id="settingsBtn" aria-label="Pengaturan">⚙</button></div></header>
   <main>
     <nav class="feed-tabs" aria-label="Pilihan feed"><button class="active">Untukmu</button><button>Mengikuti</button><button>Terbaru</button></nav>
     <section id="feed" class="feed" aria-live="polite">
@@ -28,7 +28,8 @@
   <dialog id="commentDialog"><div class="dialog-content comments-content"><button class="dialog-close" id="closeComments">×</button><h2>Komentar</h2><div id="commentList" class="comment-list"></div><form id="commentForm" class="comment-form"><input id="commentInput" maxlength="1000" placeholder="Tulis komentar..." required><button type="submit">Kirim</button></form></div></dialog>
   <dialog id="messageDialog"><div class="dialog-content"><button class="dialog-close" id="closeDialog">×</button><h2 id="dialogTitle">SafaSocial</h2><p id="dialogText"></p></div></dialog>
   <dialog id="notificationsDialog"><div class="dialog-content notifications-content"><button class="dialog-close" id="closeNotifications">×</button><h2>Aktivitas</h2><p class="profile-message">Aktivitas terbaru akunmu.</p><div id="notificationList" class="notification-list">Memuat aktivitas...</div></div></dialog>
-  <script src="./app.js?v=20261214-1935"></script>
+  <dialog id="settingsDialog"><div class="dialog-content settings-content"><button class="dialog-close" id="closeSettings">×</button><h2>Pengaturan akun</h2><p class="profile-message">Atur privasi dan preferensi akun SafaSocial.</p><form id="settingsForm"><label class="setting-row"><span><strong>Akun privat</strong><small>Hanya orang yang kamu setujui yang dapat mengikuti akunmu.</small></span><input type="checkbox" id="privateToggle"></label><button type="submit" class="profile-follow">Simpan pengaturan</button></form><p id="settingsMessage" class="profile-message"></p><button type="button" id="settingsLogout" class="secondary-btn">Keluar dari akun</button></div></dialog>
+  <script src="./app.js?v=20261214-1950"></script>
 </body>
 </html>
 <!-- SafaSocial Pages deployment refresh: no runtime behavior changed. -->
