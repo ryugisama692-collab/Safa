@@ -93,7 +93,6 @@ export default {async fetch(request,env){
  if(followRoute&&(request.method==="POST"||request.method==="DELETE")){
   const user=await currentUser(request,env);if(!user)return json({ok:false,error:"Masuk terlebih dahulu untuk mengikuti pengguna."},401);
   const targetId=followRoute[1];if(targetId===user.id)return json({ok:false,error:"Kamu tidak bisa mengikuti akun sendiri."},400);
-  const target=await env.DB.prepare("SELECT id FROM users WHERE id=?").bind(targetId).first();if(!target)return json({ok:false,error:"Pengguna tidak ditemukan."},404);
   const target=await env.DB.prepare("SELECT id,is_private FROM users WHERE id=?").bind(targetId).first();if(!target)return json({ok:false,error:"Pengguna tidak ditemukan."},404);
   if(request.method==="DELETE"){
    await env.DB.prepare("DELETE FROM follows WHERE follower_id=? AND followed_id=?").bind(user.id,targetId).run();
