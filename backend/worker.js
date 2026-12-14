@@ -62,6 +62,20 @@ export default {async fetch(request,env){
   const count=await env.DB.prepare("SELECT COUNT(*) AS total FROM follows WHERE followed_id=?").bind(targetId).first();
   return json({ok:true,following:request.method==="POST",followerCount:count?.total||0});
  }
+ const profileRoute=url.pathname.match(/^\/api\/users\/([a-z0-9_]{3,20})$/i);
+ if(profileRoute&&request.method==="GET"){
+  const username=profileRoute[1].toLowerCase();
+  const row=await env.DB.prepare("SELECT id,username,display_name,bio,avatar_key,created_at FROM users WHERE username=?").bind(username).first();
+  if(!row)return json({ok:false,error:"Profil tidak ditemukan."},404);
+  const [posts,followers,following]=await Promise.all([
+   env.DB.prepare("SELECT COUNT(*) AS total FROM videos WHERE user_id=? AND status='ready' AND visibility='public'").bind(row.id).first(),
+   env.DB.prepare("SELECT COUNT(*) AS total FROM follows WHERE followed_id=?").bind(row.id).first(),
+   env.DB.prepare("SELECT COUNT(*) AS total FROM follows WHERE follower_id=?").bind(row.id).first()
+  ]);
+  const viewer=await currentUser(request,env);
+  const relation=viewer?await env.DB.prepare("SELECT 1 FROM follows WHERE follower_id=? AND followed_id=?").bind(viewer.id,row.id).first():null;
+  return json({ok:true,profile:{id:row.id,username:row.username,displayName:row.display_name,bio:row.bio||"",avatarUrl:row.avatar_key||null,createdAt:row.created_at,postCount:posts?.total||0,followerCount:followers?.total||0,followingCount:following?.total||0,isFollowing:Boolean(relation),isOwnProfile:viewer?.id===row.id}});
+ }
  if(url.pathname==="/api/feed"&&request.method==="GET"){try{const raw=Number(url.searchParams.get("limit")||10);const limit=Number.isFinite(raw)?Math.min(20,Math.max(1,Math.floor(raw))):10;const result=await env.DB.prepare("SELECT v.id,v.caption,v.media_key AS mediaUrl,v.thumbnail_key AS thumbnailUrl,v.created_at AS createdAt,u.username,u.display_name AS displayName,u.avatar_key AS avatarUrl,(SELECT COUNT(*) FROM likes l WHERE l.video_id=v.id) AS likeCount,(SELECT COUNT(*) FROM comments c WHERE c.video_id=v.id) AS commentCount FROM videos v JOIN users u ON u.id=v.user_id WHERE v.status='ready' AND v.visibility='public' ORDER BY v.created_at DESC LIMIT ?").bind(limit).all();return json({ok:true,items:result.results||[],count:(result.results||[]).length});}catch{return json({ok:false,error:"Feed gagal dibaca dari database."},500);}}
  return json({ok:false,error:"Not found"},404);
 }};
