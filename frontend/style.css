@@ -37,3 +37,14 @@
 
 .avatar-select{width:100%;margin:7px 0 14px;padding:12px;border:1px solid #39394c;border-radius:10px;background:#0b0b13;color:#fff;font:inherit}
 .profile-avatar{font-family:system-ui,sans-serif}
+
+.profile-tabs{display:flex;gap:8px;margin:18px 0 10px;border-bottom:1px solid #343447}
+.profile-tabs button{flex:1;padding:11px 8px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--muted);font-weight:750}
+.profile-tabs button.active{color:#fff;border-bottom-color:var(--pink)}
+.profile-video-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;max-height:38vh;overflow:auto}
+.profile-video-item{min-width:0;padding:0 0 7px;border:0;border-radius:8px;overflow:hidden;background:#171722;color:white;text-align:left}
+.profile-video-thumb{aspect-ratio:3/4;display:grid;place-items:center;background:linear-gradient(145deg,#25253b,#11111b);color:#ff9ab9;font-size:25px;overflow:hidden}
+.profile-video-thumb img{width:100%;height:100%;object-fit:cover}
+.profile-video-caption{display:block;padding:6px 6px 2px;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.profile-video-item small{display:block;padding:0 6px;color:var(--muted);font-size:10px}
+.profile-empty{grid-column:1/-1;padding:18px 5px;text-align:center}
