@@ -48,3 +48,7 @@
 .profile-video-caption{display:block;padding:6px 6px 2px;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .profile-video-item small{display:block;padding:0 6px;color:var(--muted);font-size:10px}
 .profile-empty{grid-column:1/-1;padding:18px 5px;text-align:center}
+
+.profile-player-content{padding:20px}
+.profile-player-content video{display:block;width:100%;max-height:68vh;background:#050508;border-radius:12px}
+.profile-player-content p{font-size:13px;color:#eee;white-space:pre-wrap}
