@@ -172,6 +172,17 @@ export default {async fetch(request,env){
   ]);
   return json({ok:true,stats:{videos:videos?.total||0,likes:likes?.total||0,comments:comments?.total||0,followers:followers?.total||0,recentVideos:recent?.total||0,periodDays:30}});
  }
+ if(url.pathname==="/api/videos"&&request.method==="POST"){
+  const user=await currentUser(request,env);if(!user)return json({ok:false,error:"Masuk terlebih dahulu untuk mempublikasikan video."},401);
+  let body;try{body=await request.json();}catch{return json({ok:false,error:"Data publikasi tidak valid."},400);}
+  const caption=String(body.caption||"").trim();
+  if(caption.length>500)return json({ok:false,error:"Caption maksimal 500 karakter."},400);
+  let mediaUrl;try{mediaUrl=new URL(String(body.mediaUrl||""));}catch{return json({ok:false,error:"Masukkan tautan video yang valid."},400);}
+  if(mediaUrl.protocol!=="https:"||mediaUrl.username||mediaUrl.password||mediaUrl.href.length>2048)return json({ok:false,error:"Tautan video harus berupa URL HTTPS yang valid."},400);
+  const id=crypto.randomUUID();const visibility=body.visibility==="private"?"private":"public";
+  await env.DB.prepare("INSERT INTO videos (id,user_id,caption,media_key,visibility,status) VALUES (?,?,?,?,?,'ready')").bind(id,user.id,caption,mediaUrl.href,visibility).run();
+  return json({ok:true,video:{id,caption,mediaUrl:mediaUrl.href,visibility,status:"ready"}},201);
+ }
  if(url.pathname==="/api/feed"&&request.method==="GET"){try{
   const raw=Number(url.searchParams.get("limit")||10);const limit=Number.isFinite(raw)?Math.min(20,Math.max(1,Math.floor(raw))):10;
   const following=url.searchParams.get("following")==="1";
