@@ -125,14 +125,31 @@ const commentList=document.getElementById('commentList');
 const commentForm=document.getElementById('commentForm');
 let activeCommentVideo=null;
 document.getElementById('closeComments').addEventListener('click',()=>commentDialog.close());
+let replyParentId=null;
+function clearReplyTarget(){replyParentId=null;const panel=document.getElementById('replyingTo');panel.hidden=true;document.getElementById('replyingToLabel').textContent='';}
+document.getElementById('cancelReply').addEventListener('click',clearReplyTarget);
 async function openComments(video){
- activeCommentVideo=video;commentDialog.showModal();commentList.textContent='Memuat komentar...';
- try{const r=await fetch(API_BASE+'/api/videos/'+encodeURIComponent(video.id)+'/comments');const d=await readApiResponse(r);if(!r.ok||!d.ok)throw new Error(d.error||'Komentar gagal dimuat.');commentList.replaceChildren();if(!d.items.length){commentList.textContent='Belum ada komentar.';return;}d.items.forEach(item=>{const row=document.createElement('div');row.className='comment-item';const user=document.createElement('strong');user.textContent='@'+item.username;const body=document.createElement('p');body.textContent=item.body;row.append(user,body);commentList.append(row);});}catch(e){commentList.textContent=e.message;}
+ activeCommentVideo=video;clearReplyTarget();commentDialog.showModal();commentList.textContent='Memuat komentar...';
+ try{
+  const r=await fetch(API_BASE+'/api/videos/'+encodeURIComponent(video.id)+'/comments');const d=await readApiResponse(r);if(!r.ok||!d.ok)throw new Error(d.error||'Komentar gagal dimuat.');
+  commentList.replaceChildren();if(!d.items.length){commentList.textContent='Belum ada komentar.';return;}
+  const replies=new Map();d.items.filter(item=>item.parentId).forEach(item=>{if(!replies.has(item.parentId))replies.set(item.parentId,[]);replies.get(item.parentId).push(item);});
+  d.items.filter(item=>!item.parentId).forEach(item=>{
+   const thread=document.createElement('div');thread.className='comment-thread';
+   const row=document.createElement('div');row.className='comment-item';
+   const user=document.createElement('strong');user.textContent='@'+item.username;
+   const body=document.createElement('p');body.textContent=item.body;
+   const reply=document.createElement('button');reply.type='button';reply.className='comment-reply';reply.textContent='Balas';reply.addEventListener('click',()=>{if(!currentUser){setAuthMode('login');authDialog.showModal();return;}replyParentId=item.id;document.getElementById('replyingToLabel').textContent='Membalas @'+item.username;document.getElementById('replyingTo').hidden=false;document.getElementById('commentInput').focus();});
+   row.append(user,body,reply);thread.append(row);
+   (replies.get(item.id)||[]).forEach(answer=>{const child=document.createElement('div');child.className='comment-item comment-reply-item';const name=document.createElement('strong');name.textContent='@'+answer.username;const text=document.createElement('p');text.textContent=answer.body;child.append(name,text);thread.append(child);});
+   commentList.append(thread);
+  });
+ }catch(e){commentList.textContent=e.message;}
 }
 commentForm.addEventListener('submit',async event=>{
  event.preventDefault();if(!activeCommentVideo)return;if(!currentUser){commentDialog.close();setAuthMode('login');authDialog.showModal();return;}
  const field=document.getElementById('commentInput');const button=commentForm.querySelector('button');const body=field.value.trim();if(!body)return;button.disabled=true;
- try{const r=await fetch(API_BASE+'/api/videos/'+encodeURIComponent(activeCommentVideo.id)+'/comments',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({body})});const d=await readApiResponse(r);if(!r.ok||!d.ok)throw new Error(d.error||'Komentar gagal dikirim.');field.value='';await openComments(activeCommentVideo);}catch(e){notify('Komentar gagal',e.message);}finally{button.disabled=false;}
+ try{const payload={body};if(replyParentId)payload.parentId=replyParentId;const r=await fetch(API_BASE+'/api/videos/'+encodeURIComponent(activeCommentVideo.id)+'/comments',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});const d=await readApiResponse(r);if(!r.ok||!d.ok)throw new Error(d.error||'Komentar gagal dikirim.');field.value='';clearReplyTarget();await openComments(activeCommentVideo);}catch(e){notify('Komentar gagal',e.message);}finally{button.disabled=false;}
 });
 document.querySelectorAll('.feed-tabs button').forEach((tab,index)=>tab.addEventListener('click',()=>{
  document.querySelectorAll('.feed-tabs button').forEach(x=>x.classList.remove('active'));tab.classList.add('active');
